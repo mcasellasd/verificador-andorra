@@ -1,0 +1,209 @@
+# Glossari jurídic, institucional i econòmic del Principat d'Andorra.
+# Utilitzat per:
+# 1. Evitar que els models confonguin el dret andorrà amb l'ordenament espanyol o català.
+# 2. Expandir consultes de recuperació semàntica (Capa A) i fer reranking terminològic.
+# 3. Guiar la traducció a llenguatge planer (Capa D - Dret Planer).
+
+terms:
+  - term: "Llei qualificada"
+    category: "normativa"
+    definition: "Llei prevista per la Constitució d'Andorra que regula matèries essencials (drets fonamentals, institucions, justícia, nacionalitat) i requereix majoria absoluta qualificada del Consell General."
+    synonyms:
+      - "llei qualificada"
+      - "LQ"
+    avoid_confusion_with:
+      - "Ley Orgánica (Espanya)"
+    related_collections:
+      - bopa_lleis
+      - justicia_tc_tsj
+
+  - term: "Comú"
+    category: "institucions"
+    definition: "Òrgan de representació i administració de cadascuna de les set parròquies d'Andorra, amb autonomia financera i competències pròpies definides a la Constitució i la Llei qualificada de delimitació de competències."
+    synonyms:
+      - "Comuns"
+      - "administració comunal"
+      - "corporació comunal"
+      - "parròquia"
+    avoid_confusion_with:
+      - "Ajuntament (Espanya/Catalunya)"
+    related_collections:
+      - bopa_lleis
+      - justicia_tc_tsj
+
+  - term: "Quart"
+    category: "institucions"
+    definition: "Subdivisió territorial tradicional dins d'algunes parròquies andorranes (com La Massana o Ordino) amb personalitat jurídica i gestió de béns comunals propis."
+    synonyms:
+      - "Quarts"
+      - "veïnat"
+    avoid_confusion_with:
+      - "entitat municipal descentralitzada (Catalunya)"
+    related_collections:
+      - bopa_lleis
+
+  - term: "Ordinació"
+    category: "normativa"
+    definition: "Norma reglamentària aprovada per un Comú dins l'àmbit de les seves competències parroquials (tributs comunals, urbanisme, circulació, serveis)."
+    synonyms:
+      - "ordinacions"
+      - "ordinació comunal"
+      - "ordinació tributària"
+    avoid_confusion_with:
+      - "ordenanza municipal (Espanya)"
+    related_collections:
+      - bopa_lleis
+
+  - term: "Consell General"
+    category: "institucions"
+    definition: "Parlament unicameral del Principat d'Andorra format per 28 consellers generals elegits cada 4 anys (14 per circumscripció nacional i 2 per cadascuna de les 7 parròquies)."
+    synonyms:
+      - "cambra legislativa"
+      - "consellers generals"
+      - "Síndic General"
+      - "Sindicatura"
+    avoid_confusion_with:
+      - "Congreso de los Diputados"
+      - "Parlament de Catalunya"
+    related_collections:
+      - consell_general
+      - bopa_lleis
+
+  - term: "Decret legislatiu"
+    category: "normativa"
+    definition: "Norma amb rang de llei dictada pel Govern per delegació expressa del Consell General (per a textos refosos o matèries delegades dins els límits constitucionals)."
+    synonyms:
+      - "decrets legislatius"
+      - "text refós"
+    avoid_confusion_with:
+      - "Real Decreto-ley (Espanya)"
+    related_collections:
+      - bopa_lleis
+      - justicia_tc_tsj
+
+  - term: "BOPA"
+    category: "fonts_oficials"
+    definition: "Butlletí Oficial del Principat d'Andorra, mitjà oficial de publicació de lleis, decrets, reglaments, ordinacions i actes administratius."
+    synonyms:
+      - "Butlletí Oficial del Principat d'Andorra"
+      - "butlletí oficial"
+    avoid_confusion_with:
+      - "BOE"
+      - "DOGC"
+    related_collections:
+      - bopa_lleis
+
+  - term: "CASS"
+    category: "organismes"
+    definition: "Caixa Andorrana de Seguretat Social, entitat parapública gestora de la seguretat social, prestacions sanitàries i pensions a Andorra."
+    synonyms:
+      - "Caixa Andorrana de Seguretat Social"
+      - "seguretat social andorrana"
+      - "punts de jubilació"
+    avoid_confusion_with:
+      - "INSS (Espanya)"
+    related_collections:
+      - estadistica_gov
+      - bopa_lleis
+
+  - term: "AFA"
+    category: "organismes"
+    definition: "Autoritat Financera Andorrana, supervisor del sistema financer i assegurador d'Andorra."
+    synonyms:
+      - "Autoritat Financera Andorrana"
+      - "INAF"
+    avoid_confusion_with:
+      - "CNMV"
+      - "Banco de España"
+    related_collections:
+      - estadistica_gov
+      - bopa_lleis
+
+  - term: "FEDA"
+    category: "organismes"
+    definition: "Forces Elèctriques d'Andorra, entitat parapública responsable de la producció, importació i distribució d'energia elèctrica al Principat."
+    synonyms:
+      - "Forces Elèctriques d'Andorra"
+    avoid_confusion_with:
+      - "Red Eléctrica"
+    related_collections:
+      - estadistica_gov
+
+  - term: "IGI"
+    category: "fiscalitat"
+    definition: "Impost General Indirecte d'Andorra (tipus general del 4,5%, reduït 1%, especial 2,5%, incrementat 9,5%, superreduït 0%)."
+    synonyms:
+      - "Impost General Indirecte"
+    avoid_confusion_with:
+      - "IVA (Espanya/UE)"
+    related_collections:
+      - bopa_lleis
+      - estadistica_gov
+
+  - term: "Raó social"
+    category: "mercantil"
+    definition: "Denominació oficial i inscripció al Registre de Societats o Registre de Comerç i Indústria del Principat d'Andorra."
+    synonyms:
+      - "raons socials"
+      - "Registre de Comerç i Indústria"
+      - "NRT"
+    avoid_confusion_with:
+      - "CIF/NIF espanyol"
+    related_collections:
+      - bopa_lleis
+
+  - term: "Tribunal Constitucional"
+    category: "justicia"
+    definition: "Intèrpret suprem de la Constitució del Principat d'Andorra (4 magistrats); resol recursos d'inconstitucionalitat, recursos d'empara i conflictes de competències entre òrgans constitucionals i Comuns."
+    synonyms:
+      - "TC"
+      - "recurs d'empara"
+      - "recurs d'inconstitucionalitat"
+      - "conflicte positiu de competències"
+    avoid_confusion_with:
+      - "Tribunal Constitucional d'Espanya"
+    related_collections:
+      - justicia_tc_tsj
+
+  - term: "Tribunal Superior de Justícia"
+    category: "justicia"
+    definition: "Màxim òrgan jurisdiccional ordinari d'Andorra (sales civil, penal i administrativa), competent en segona instància respecte a la Batllia i el Tribunal de Corts."
+    synonyms:
+      - "TSJA"
+      - "TSJ"
+      - "Batllia"
+      - "Tribunal de Corts"
+    avoid_confusion_with:
+      - "Tribunal Supremo (Espanya)"
+      - "TSJC"
+    related_collections:
+      - justicia_tc_tsj
+
+  - term: "Autorització d'immigració"
+    category: "immigracio"
+    definition: "Permís administratiu atorgat pel Servei d'Immigració d'Andorra (residència i treball, residència sense activitat lucrativa, treballadors fronterers, quotes anuals aprovades per decret)."
+    synonyms:
+      - "quota d'immigració"
+      - "permís de residència i treball"
+      - "residència passiva"
+      - "treballadors fronterers"
+    avoid_confusion_with:
+      - "NIE / visado español"
+    related_collections:
+      - estadistica_gov
+      - bopa_lleis
+
+  - term: "Pròrroga forçosa de lloguers"
+    category: "habitatge"
+    definition: "Mesures legislatives temporals aprovades pel Consell General per prorrogar contractes d'arrendament d'habitatge habitual i limitar l'actualització de rendes segons l'IPC."
+    synonyms:
+      - "descongelació de lloguers"
+      - "llei d'arrendaments de finques urbanes"
+      - "preu del lloguer"
+      - "habitatge a preu assequible"
+    avoid_confusion_with:
+      - "LAU (Espanya)"
+    related_collections:
+      - bopa_lleis
+      - estadistica_gov
+      - consell_general

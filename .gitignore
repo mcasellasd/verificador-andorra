@@ -1,0 +1,23 @@
+# Python
+backend/.venv/
+backend/.venv.nosync/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Node / Next.js
+frontend/node_modules
+frontend/node_modules/
+frontend/node_modules.icloud_backup/
+frontend/.deps.nosync/
+frontend/.next/
+frontend/.next.nosync/
+frontend/out/
+frontend/tsconfig.tsbuildinfo
+frontend/AGENTS.md
+
+# Local data & secrets
+.env
+data/qdrant_local/
+data/qdrant_storage/
+.DS_Store

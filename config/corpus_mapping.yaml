@@ -1,0 +1,86 @@
+# Configuració i mapeig de les col·leccions Qdrant del corpus oficial d'Andorra.
+# Si ja tens un Qdrant existent (p. ex. de Dret Planer o un índex BOPA propi),
+# adapta els noms de `collection_name` i els àlies de `payload_fields` sense modificar el codi.
+
+qdrant:
+  # Camps de text candidats si el payload existent usa una convenció diferent
+  fallback_text_fields:
+    - text
+    - content
+    - page_content
+    - chunk_text
+    - fragment
+    - body
+
+collections:
+  bopa_lleis:
+    collection_name: bopa_lleis
+    display_name: "BOPA i Normativa Consolidada"
+    description: "Textos consolidats, lleis qualificades, decrets legislatius, ordinacions comunals i BOPA recent."
+    priority_for_claim_types:
+      - NORMATIVA_PROCEDIMENTAL
+    payload_fields:
+      text: text
+      title: titol
+      date: data_publicacio
+      source_url: url_oficial
+      normative_rank: rang_normatiu
+      article: article
+      bopa_number: num_bopa
+      status: estat_vigencia
+      issuer: organ_emissor
+      tags: etiquetes
+
+  consell_general:
+    collection_name: consell_general
+    display_name: "Consell General (Sessions i Hemeroteca)"
+    description: "Diaris de sessions, intervencions parlamentàries, esmenes, exposicions de motius i votacions."
+    priority_for_claim_types:
+      - HEMEROTECA_PARLAMENTARIA
+      - NORMATIVA_PROCEDIMENTAL
+    payload_fields:
+      text: text
+      title: titol_sessio
+      date: data_sessio
+      source_url: url_oficial
+      legislature: legislatura
+      speaker: orador
+      parliamentary_group: grup_parlamentari
+      vote_result: resultat_votacio
+      expedient_id: expedient_id
+      tags: etiquetes
+
+  estadistica_gov:
+    collection_name: estadistica_gov
+    display_name: "Departament d'Estadística i Pressupostos"
+    description: "Sèries oficials (habitatge, salaris, IPC, població, turisme, immigració), Pressupost General, CASS, AFA i FEDA."
+    priority_for_claim_types:
+      - DADA_QUANTITATIVA
+    payload_fields:
+      text: text
+      title: titol_taula
+      date: data_publicacio
+      source_url: url_oficial
+      indicator: indicador
+      period: periode
+      unit: unitat
+      source_agency: organisme
+      table_markdown: taula_markdown
+      tags: etiquetes
+
+  justicia_tc_tsj:
+    collection_name: justicia_tc_tsj
+    display_name: "Jurisprudència (TC i TSJ)"
+    description: "Sentències i actuacions del Tribunal Constitucional i del Tribunal Superior de Justícia d'Andorra."
+    priority_for_claim_types:
+      - NORMATIVA_PROCEDIMENTAL
+    payload_fields:
+      text: text
+      title: titol_resolucio
+      date: data_resolucio
+      source_url: url_oficial
+      court: tribunal
+      resolution_number: num_resolucio
+      matter: materia
+      doctrine_summary: doctrina_clau
+      tags: etiquetes
