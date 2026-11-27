@@ -57,7 +57,7 @@ class Settings(BaseSettings):
 
     # Integració RSSAnd (actualitat i seguiment parlamentari)
     rssand_api_url: str = Field(
-        default="https://rssand-production.up.railway.app", alias="RSSAND_API_URL"
+        default="https://actualitat-juridica.up.railway.app", alias="RSSAND_API_URL"
     )
 
     # Qdrant

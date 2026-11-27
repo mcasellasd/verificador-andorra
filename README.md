@@ -112,5 +112,5 @@ QDRANT_URL=https://xxxx.cloud.qdrant.io
 QDRANT_API_KEY=...
 QDRANT_COLLECTION_BOPA=normativa_chunks
 QDRANT_COLLECTION_JUSTICIA=jurisprudencia_chunks
-RSSAND_API_URL=https://rssand-production.up.railway.app
+RSSAND_API_URL=https://actualitat-juridica.up.railway.app
 ```
