@@ -1,58 +1,106 @@
 "use client";
 
-import { Scale, Database, Sparkles } from "lucide-react";
+import {
+  BookOpen,
+  CheckSquare,
+  Database,
+  Flame,
+  Landmark,
+  Scale,
+  Sparkles,
+} from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import type { HealthResponse } from "@/types/verification";
 
+export type ActiveTab = "news" | "statement" | "session" | "methodology" | "corpus";
+
 interface HeaderProps {
+  activeTab: ActiveTab;
+  onSelectTab: (tab: ActiveTab) => void;
   health: HealthResponse | null;
   healthError: string | null;
 }
 
-export function Header({ health, healthError }: HeaderProps) {
+const NAV_ITEMS: { id: ActiveTab; label: string; Icon: LucideIcon }[] = [
+  { id: "news", label: "Verificacions", Icon: Flame },
+  { id: "statement", label: "Comprovar declaració", Icon: CheckSquare },
+  { id: "session", label: "Consell General", Icon: Landmark },
+  { id: "methodology", label: "Metodologia i fonts", Icon: BookOpen },
+  { id: "corpus", label: "Corpus oficial", Icon: Database },
+];
+
+export function Header({ activeTab, onSelectTab, health, healthError }: HeaderProps) {
   return (
     <header className="site-header">
-      <div className="andorra-ribbon" aria-hidden="true" />
       <div className="container header-inner">
-        <div className="brand">
-          <div className="brand-mark" aria-hidden="true">
-            <Scale size={22} />
-          </div>
-          <div>
-            <h1 className="brand-title">Verificador Institucional d&apos;Andorra</h1>
-            <p className="brand-subtitle">
-              Contrast factual ancorat al BOPA, Consell General, Estadística i Jurisprudència (TC/TSJ)
-            </p>
+        <div className="header-topline">
+          <button
+            type="button"
+            className="source-note"
+            onClick={() => onSelectTab("methodology")}
+          >
+            Fonts oficials: BOPA · Consell · TC/TSJ
+          </button>
+          <div className="status-bar" aria-label="Estat del sistema">
+            {health ? (
+              <>
+                <span
+                  className={`status-pill ${
+                    health.engine_mode === "openai" ? "status-pill--openai" : "status-pill--demo"
+                  }`}
+                  title="Motor d'agents adversaris actiu"
+                >
+                  <Sparkles size={13} aria-hidden="true" />
+                  {health.engine_mode === "openai" ? "OpenAI GPT actiu" : "Mode Demo local"}
+                </span>
+                <span
+                  className="status-pill"
+                  title={`Mode Qdrant: ${health.qdrant_mode} · Embeddings: ${health.embedding_model || "hash"} (${health.vector_size || 384}d)`}
+                >
+                  <Database size={13} aria-hidden="true" />
+                  Qdrant · {health.total_documents.toLocaleString("ca-ES")} fragments ·{" "}
+                  {health.collections_ready}/4 col·leccions
+                </span>
+              </>
+            ) : (
+              <span className="status-pill">
+                <span className="status-dot" aria-hidden="true" />
+                {healthError ? "Backend no disponible" : "Connectant amb el backend..."}
+              </span>
+            )}
           </div>
         </div>
 
-        <div className="status-bar" aria-label="Estat del sistema">
-          {health ? (
-            <>
-              <span
-                className={`status-pill ${
-                  health.engine_mode === "openai" ? "status-pill--openai" : "status-pill--demo"
-                }`}
-                title="Motor d'agents adversaris actiu"
-              >
-                <Sparkles size={13} aria-hidden="true" />
-                {health.engine_mode === "openai" ? "OpenAI GPT actiu" : "Mode Demo local"}
-              </span>
-              <span
-                className="status-pill"
-                title={`Mode Qdrant: ${health.qdrant_mode} · Embeddings: ${health.embedding_model || "hash"} (${health.vector_size || 384}d)`}
-              >
-                <Database size={13} aria-hidden="true" />
-                Qdrant ({health.qdrant_mode}): {health.total_documents.toLocaleString("ca-ES")} fragments ·{" "}
-                {health.collections_ready}/4 col·leccions
-                {health.embedding_provider ? ` · ${health.embedding_provider}` : ""}
-              </span>
-            </>
-          ) : (
-            <span className="status-pill">
-              <span className="status-dot" aria-hidden="true" />
-              {healthError ? "Backend no disponible" : "Connectant amb el backend..."}
+        <div className="header-main">
+          <button
+            type="button"
+            className="brand"
+            onClick={() => onSelectTab("news")}
+            aria-label="Verificador Institucional d'Andorra, inici"
+          >
+            <span className="brand-mark" aria-hidden="true">
+              <Scale size={23} />
             </span>
-          )}
+            <span className="brand-copy">
+              <span className="brand-title">Verificador</span>
+              <span className="brand-subtitle">Institucional d&apos;Andorra</span>
+            </span>
+          </button>
+
+          <nav className="primary-nav" aria-label="Navegació principal">
+            {NAV_ITEMS.map(({ id, label, Icon }) => (
+              <button
+                key={id}
+                type="button"
+                className="primary-nav-item"
+                aria-current={activeTab === id ? "page" : undefined}
+                onClick={() => onSelectTab(id)}
+              >
+                <Icon size={15} aria-hidden="true" />
+                {label}
+              </button>
+            ))}
+          </nav>
         </div>
       </div>
     </header>

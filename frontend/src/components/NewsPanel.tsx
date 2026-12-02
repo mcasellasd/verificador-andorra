@@ -150,13 +150,14 @@ export function NewsPanel({ onCorpusUpdated, onEditInVerifier }: NewsPanelProps)
 
   return (
     <div>
-      <section className="card card-pad" aria-labelledby="rssand-heading">
+      <header className="page-intro page-intro--wide">
         <div className="rssand-header-row">
           <div>
-            <h2 id="rssand-heading" className="section-heading">
-              Radar de declaracions polítiques controvertides
-            </h2>
-            <p className="section-desc">
+            <p className="eyebrow">Actualitat · Contrast documental</p>
+            <h1 id="rssand-heading" className="page-title">
+              Verificacions i radar polític
+            </h1>
+            <p className="page-lead">
               Filtra automàticament les notícies corrents i destaca només les declaracions
               d&apos;actors polítics andorrans amb afirmacions, xifres o posicions controvertides
               auditables contra el BOPA, el Consell General i la jurisprudència oficial.
@@ -182,7 +183,9 @@ export function NewsPanel({ onCorpusUpdated, onEditInVerifier }: NewsPanelProps)
             )}
           </button>
         </div>
+      </header>
 
+      <section className="card card-pad" aria-labelledby="rssand-heading">
         {ingestResult && (
           <div className="rssand-ingest-banner" role="status">
             <CheckCircle2 size={16} aria-hidden="true" />

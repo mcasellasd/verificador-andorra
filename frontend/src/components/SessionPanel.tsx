@@ -52,16 +52,18 @@ export function SessionPanel() {
 
   return (
     <div>
-      <section className="card card-pad" aria-labelledby="session-heading">
-        <h2 id="session-heading" className="section-heading">
-          Fitxa interactiva de sessió del Consell General (Fase 1)
-        </h2>
-        <p className="section-desc">
-          Enganxa la transcripció d&apos;un ple, un debat d&apos;orientació política o una roda de premsa.
-          La Capa B extreu automàticament les afirmacions verificables, les classifica per font primària
-          i genera una fitxa completa per sessió.
+      <header className="page-intro">
+        <p className="eyebrow">Verificació parlamentària · Anàlisi de sessions</p>
+        <h1 id="session-heading" className="page-title">
+          Verificacions del Consell General
+        </h1>
+        <p className="page-lead">
+          Enganxa la transcripció d&apos;un ple, un debat d&apos;orientació política o una roda de
+          premsa. La Capa B extreu automàticament les afirmacions verificables, les classifica per
+          font primària i genera una fitxa completa per sessió.
         </p>
-
+      </header>
+      <section className="card card-pad" aria-labelledby="session-heading">
         <form onSubmit={handleSubmit} className="form-grid">
           <div className="form-row-2">
             <div>

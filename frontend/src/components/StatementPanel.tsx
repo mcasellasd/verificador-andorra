@@ -101,16 +101,18 @@ export function StatementPanel({ draft }: StatementPanelProps) {
 
   return (
     <div>
-      <section className="card card-pad" aria-labelledby="stmt-heading">
-        <h2 id="stmt-heading" className="section-heading">
-          Verificar una declaració o titular públic
-        </h2>
-        <p className="section-desc">
-          Enganxa una afirmació política, institucional o mediàtica. El motor recuperarà els fragments
-          literals del corpus Qdrant d&apos;Andorra, executarà el contrast adversari (Defensa vs. Auditor)
-          i generarà un veredicte traçable amb explicació en Dret Planer.
+      <header className="page-intro">
+        <p className="eyebrow">Verificació factual · Fonts oficials</p>
+        <h1 id="stmt-heading" className="page-title">
+          Comprova una declaració o notícia
+        </h1>
+        <p className="page-lead">
+          Enganxa una afirmació política, institucional o mediàtica. El motor recuperarà els
+          fragments literals del corpus Qdrant d&apos;Andorra, executarà el contrast adversari
+          (Defensa vs. Auditor) i generarà un veredicte traçable amb explicació en Dret Planer.
         </p>
-
+      </header>
+      <section className="card card-pad" aria-labelledby="stmt-heading">
         <form onSubmit={handleSubmit} className="form-grid">
           <div>
             <label htmlFor="statement-input" className="field-label">
