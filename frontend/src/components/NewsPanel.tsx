@@ -1,17 +1,21 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useId, useState } from "react";
 import {
   AtSign,
+  BookOpen,
   CheckCircle2,
   Database,
   ExternalLink,
+  FileText,
   Flame,
   Loader2,
   Newspaper,
   PencilLine,
   RefreshCw,
+  Search,
   ShieldCheck,
+  Sparkles,
   Users,
 } from "lucide-react";
 import {
@@ -19,6 +23,7 @@ import {
   fetchXPosts,
   ingestRssandOfficial,
   verifyRssandNewsItem,
+  verifyStatement,
   verifyXPost,
 } from "@/lib/api";
 import type {
@@ -42,12 +47,33 @@ type UnifiedFeedEntry =
   | { kind: "news"; key: string; score: number; date: string; item: RssandNewsItem }
   | { kind: "x"; key: string; score: number; date: string; post: XPostItem };
 
+const QUICK_PROMPTS: { label: string; query: string }[] = [
+  {
+    label: "Què diu la llei sobre l'IGI?",
+    query: "Quin és el tipus general de l'IGI a Andorra i quines excepcions preveu la llei?",
+  },
+  {
+    label: "Evolució lloguers i salaris",
+    query: "Com han evolucionat els preus del lloguer i els salaris a Andorra segons les dades oficials?",
+  },
+  {
+    label: "Contrastar dada sobre lloguer",
+    query: "Els lloguers a Andorra s'han doblat en cinc anys i la llei prohibeix recuperar el pis per ús propi.",
+  },
+];
+
 export function NewsPanel({
   xRefreshToken = 0,
   onCorpusUpdated,
   onOpenXTab,
   onEditInVerifier,
 }: NewsPanelProps) {
+  const quickAskId = useId();
+  const [quickQuery, setQuickQuery] = useState("");
+  const [quickLoading, setQuickLoading] = useState(false);
+  const [quickError, setQuickError] = useState<string | null>(null);
+  const [quickReport, setQuickReport] = useState<VerificationReport | null>(null);
+
   const [kind, setKind] = useState<"controversial" | "x" | "press" | "official">("controversial");
   const [searchQuery, setSearchQuery] = useState("");
   const [rssandUrlOverride, setRssandUrlOverride] = useState("");
@@ -200,6 +226,26 @@ export function NewsPanel({
     onEditInVerifier({ statement, speaker, context });
   };
 
+  const handleQuickAsk = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = quickQuery.trim();
+    if (trimmed.length < 8) {
+      setQuickError("Escriu una pregunta o declaració d'almenys 8 caràcters.");
+      return;
+    }
+    setQuickLoading(true);
+    setQuickError(null);
+    setQuickReport(null);
+    try {
+      const report = await verifyStatement({ statement: trimmed, top_k: 6 });
+      setQuickReport(report);
+    } catch (err) {
+      setQuickError(err instanceof Error ? err.message : "Error consultant les fonts oficials.");
+    } finally {
+      setQuickLoading(false);
+    }
+  };
+
   const handleIngestOfficial = async () => {
     setIngesting(true);
     setIngestError(null);
@@ -265,14 +311,15 @@ export function NewsPanel({
       <header className="page-intro page-intro--wide">
         <div className="rssand-header-row">
           <div>
-            <p className="eyebrow">Actualitat · Contrast documental</p>
+            <p className="eyebrow">Actualitat · Verificació i Context Oficial</p>
             <h1 id="rssand-heading" className="page-title">
-              Verificacions i radar polític
+              Verificacions i context oficial
             </h1>
             <p className="page-lead">
-              Filtra automàticament les notícies corrents i destaca només les declaracions
-              d&apos;actors polítics andorrans amb afirmacions, xifres o posicions controvertides
-              auditables contra el BOPA, el Consell General i la jurisprudència oficial.
+              Contrast ràpid per a periodistes i ciutadania: quan una declaració o notícia inclou
+              xifres o lleis comprovables emet veredicte (<strong>Cert / Imprecís / Fals</strong>);
+              quan és un debat polític o una consulta oberta genera una{" "}
+              <strong>Fitxa de Context Oficial</strong> amb el BOPA, Estadística i el Consell General.
             </p>
           </div>
           <button
@@ -296,6 +343,82 @@ export function NewsPanel({
           </button>
         </div>
       </header>
+
+      {/* Barra directa ciutadana i periodística: Pregunta o contrasta */}
+      <section className="card card-pad quick-ask-card" aria-labelledby="quick-ask-heading">
+        <div className="quick-ask-header">
+          <div>
+            <p className="eyebrow" style={{ marginBlockEnd: "0.25rem" }}>
+              Consulta directa · Mode dual automàtic
+            </p>
+            <h2 id="quick-ask-heading" className="section-heading" style={{ margin: 0 }}>
+              Pregunta a les fonts oficials o contrasta una declaració
+            </h2>
+          </div>
+          <span className="type-tag">
+            <BookOpen size={12} aria-hidden="true" style={{ marginInlineEnd: "0.3rem" }} />
+            Veredicte o Context Oficial
+          </span>
+        </div>
+
+        <form className="quick-ask-form" onSubmit={(e) => void handleQuickAsk(e)}>
+          <label htmlFor={quickAskId} className="sr-only">
+            Pregunta o declaració a contrastar contra el corpus oficial d&apos;Andorra
+          </label>
+          <input
+            id={quickAskId}
+            type="text"
+            className="input"
+            placeholder="Ex.: «Què diu la llei sobre les pròrrogues de lloguer?» o enganxa una afirmació amb xifres..."
+            value={quickQuery}
+            onChange={(e) => setQuickQuery(e.target.value)}
+          />
+          <button type="submit" className="btn-primary" disabled={quickLoading}>
+            {quickLoading ? (
+              <>
+                <Loader2 size={15} className="spin" aria-hidden="true" />
+                Consultant corpus...
+              </>
+            ) : (
+              <>
+                <Search size={15} aria-hidden="true" />
+                Consultar / Verificar
+              </>
+            )}
+          </button>
+        </form>
+
+        <div className="chip-row" style={{ marginBlockStart: "0.65rem" }}>
+          {QUICK_PROMPTS.map((preset) => (
+            <button
+              key={preset.label}
+              type="button"
+              className="chip-btn"
+              onClick={() => {
+                setQuickQuery(preset.query);
+                setQuickError(null);
+              }}
+            >
+              <Sparkles size={12} aria-hidden="true" />
+              {preset.label}
+            </button>
+          ))}
+        </div>
+
+        {quickError && (
+          <div role="alert" className="error-banner">
+            {quickError}
+          </div>
+        )}
+
+        {quickReport && (
+          <div className="results-stack">
+            {quickReport.results.map((res) => (
+              <VerificationCard key={res.claim.claim_id} result={res} />
+            ))}
+          </div>
+        )}
+      </section>
 
       <section className="card card-pad" aria-labelledby="rssand-heading">
         {ingestResult && (
@@ -620,12 +743,12 @@ export function NewsPanel({
                       {isVerifying ? (
                         <>
                           <Loader2 size={15} className="spin" aria-hidden="true" />
-                          Auditant declaració...
+                          Llegint article i contrastant...
                         </>
                       ) : (
                         <>
                           <ShieldCheck size={15} aria-hidden="true" />
-                          {report ? "Tornar a auditar" : "Auditar declaració"}
+                          {report ? "Tornar a analitzar" : "Verificar i contextualitzar"}
                         </>
                       )}
                     </button>
@@ -662,6 +785,12 @@ export function NewsPanel({
 
                   {report && (
                     <div className="rssand-inline-report">
+                      {report.source_article_note && (
+                        <div className="article-source-note" role="status">
+                          <FileText size={14} aria-hidden="true" />
+                          <span>{report.source_article_note}</span>
+                        </div>
+                      )}
                       {report.results.map((res) => (
                         <VerificationCard key={res.claim.claim_id} result={res} />
                       ))}

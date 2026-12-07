@@ -82,21 +82,38 @@ export interface PlainLanguageSummary {
   what_citizens_should_know: string;
 }
 
+export type AnalysisMode = "fact_check" | "official_context";
+
+export interface OfficialContextBrief {
+  topic_title: string;
+  why_context_mode: string;
+  legal_framework: string[];
+  official_data: string[];
+  parliamentary_record: string[];
+  key_questions_to_watch: string[];
+  citations: CitationLink[];
+}
+
 export interface ClaimVerificationResult {
+  analysis_mode?: AnalysisMode;
   claim: ExtractedClaim;
   evidence: EvidenceFragment[];
   defense: DefenseAnalysis;
   audit: AuditAnalysis;
   verdict: ArbiterVerdict;
   plain_language: PlainLanguageSummary;
+  official_context?: OfficialContextBrief | null;
 }
 
 export interface VerificationReport {
   report_id: string;
-  mode: "single_statement" | "session_transcript";
+  mode: "single_statement" | "session_transcript" | "article_news";
   engine_mode: "openai" | "demo";
   session_title: string | null;
   session_date: string | null;
+  source_article_used?: boolean;
+  source_article_chars?: number;
+  source_article_note?: string | null;
   created_at: string;
   total_claims: number;
   verdict_counts: Record<string, number>;

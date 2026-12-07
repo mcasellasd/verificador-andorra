@@ -12,6 +12,7 @@ from app.agents.prompts import (
     DEFENSE_SYSTEM_PROMPT,
     DRET_PLANER_SYSTEM_PROMPT,
     EXTRACTOR_SYSTEM_PROMPT,
+    OFFICIAL_CONTEXT_SYSTEM_PROMPT,
     VERDICT_LABELS_CA,
 )
 from app.config import Settings
@@ -25,6 +26,7 @@ from app.models.verification import (
     DefenseAnalysis,
     EvidenceFragment,
     ExtractedClaim,
+    OfficialContextBrief,
     PlainLanguageSummary,
     VerdictLabel,
 )
@@ -44,6 +46,41 @@ class _ArbiterRawOutput(BaseModel):
     justification: str
     key_official_quote: str
     cited_evidence_ids: list[str] = Field(default_factory=list)
+
+
+class _OfficialContextRawOutput(BaseModel):
+    topic_title: str
+    why_context_mode: str
+    legal_framework: list[str] = Field(default_factory=list)
+    official_data: list[str] = Field(default_factory=list)
+    parliamentary_record: list[str] = Field(default_factory=list)
+    key_questions_to_watch: list[str] = Field(default_factory=list)
+    key_official_quote: str
+    cited_evidence_ids: list[str] = Field(default_factory=list)
+
+
+_YES_NO_FACTCHECK_QUESTION_RE = re.compile(
+    r"^\s*(?:[¿¡]?\s*)?(?:es cert|és cert|es veritat|és veritat|es fals|és fals|es legal|és legal|"
+    r"es obligatori|és obligatori|prohibeix la llei|permet la llei|va votar)\b",
+    re.IGNORECASE,
+)
+
+_OPEN_CONTEXT_QUESTION_RE = re.compile(
+    r"^\s*(?:[¿¡]?\s*)?(?:que diu|què diu|com han evolucionat|com funciona|quin es|quin és|"
+    r"quina es|quina és|quins son|quins són|quines son|quines són|que implica|què implica|"
+    r"que preveu|què preveu|on puc|quan entra|quants|quantes|explica|context oficial)\b",
+    re.IGNORECASE,
+)
+
+
+def is_open_context_question(text: str) -> bool:
+    """Detecta preguntes informatives obertes («Què diu la llei...», «Com han evolucionat...»)."""
+    stripped = (text or "").strip()
+    if not stripped:
+        return False
+    if _YES_NO_FACTCHECK_QUESTION_RE.search(stripped):
+        return False
+    return stripped.endswith("?") or bool(_OPEN_CONTEXT_QUESTION_RE.search(stripped))
 
 
 def format_evidence_block(evidence: list[EvidenceFragment]) -> str:
@@ -282,6 +319,39 @@ class OpenAIReasoningEngine:
             user_prompt=user_prompt,
             response_model=PlainLanguageSummary,
         )
+
+    async def run_official_context(
+        self,
+        claim: ExtractedClaim,
+        evidence: list[EvidenceFragment],
+        context: str | None = None,
+    ) -> tuple[OfficialContextBrief, str]:
+        glossary_ctx = self.glossary.format_prompt_context(claim.statement)
+        user_prompt = (
+            f"TEMA / DECLARACIÓ / CONSULTA: \"{claim.statement}\"\n"
+            f"ORADOR O FONT: {claim.speaker or 'No especificat'}\n"
+            f"CONTEXT ADICIONAL: {context or 'Cap'}\n"
+            f"{glossary_ctx}\n\n"
+            f"FRAGMENTS OFICIALS RECUPERATS DE QDRANT:\n{format_evidence_block(evidence)}"
+        )
+        raw = await self._parse_structured(
+            model=self.settings.openai_model_agent,
+            system_prompt=OFFICIAL_CONTEXT_SYSTEM_PROMPT,
+            user_prompt=user_prompt,
+            response_model=_OfficialContextRawOutput,
+        )
+        citations = build_verified_citations(raw.cited_evidence_ids, evidence)
+        brief = OfficialContextBrief(
+            topic_title=raw.topic_title[:120],
+            why_context_mode=raw.why_context_mode,
+            legal_framework=raw.legal_framework[:3],
+            official_data=raw.official_data[:3],
+            parliamentary_record=raw.parliamentary_record[:3],
+            key_questions_to_watch=raw.key_questions_to_watch[:2],
+            citations=citations,
+        )
+        quote = raw.key_official_quote or (evidence[0].exact_quote[:300] if evidence else "")
+        return brief, quote
 
 
 class DemoReasoningEngine:
@@ -558,8 +628,60 @@ class DemoReasoningEngine:
             ),
         )
 
+    async def run_official_context(
+        self,
+        claim: ExtractedClaim,
+        evidence: list[EvidenceFragment],
+        context: str | None = None,
+    ) -> tuple[OfficialContextBrief, str]:
+        legal: list[str] = []
+        data_pts: list[str] = []
+        parl: list[str] = []
+        for ev in evidence:
+            ref = ev.reference_code or ev.title
+            snippet = ev.exact_quote[:210].rstrip(".")
+            line = f"[{ev.evidence_id}] {ref}: {snippet}."
+            if ev.collection in (CollectionKey.BOPA_LLEIS, CollectionKey.JUSTICIA_TC_TSJ) and len(legal) < 3:
+                legal.append(line)
+            elif ev.collection == CollectionKey.ESTADISTICA_GOV and len(data_pts) < 3:
+                data_pts.append(line)
+            elif ev.collection == CollectionKey.CONSELL_GENERAL and len(parl) < 3:
+                parl.append(line)
+
+        is_q = is_open_context_question(claim.statement)
+        why = (
+            "Consulta informativa sobre el marc institucional d'Andorra: resumim què diuen directament les fonts oficials."
+            if is_q
+            else "És una declaració de debat polític o valoració sense una dada binària refutable; oferim el context oficial del tema."
+        )
+        top_title = (
+            evidence[0].title[:95]
+            if evidence
+            else claim.statement[:95].rstrip("?. ")
+        )
+        citations = build_verified_citations([ev.evidence_id for ev in evidence[:4]], evidence)
+        brief = OfficialContextBrief(
+            topic_title=f"Context oficial · {top_title}" if evidence else claim.statement[:95],
+            why_context_mode=why,
+            legal_framework=legal,
+            official_data=data_pts,
+            parliamentary_record=parl,
+            key_questions_to_watch=[
+                "Comprovar sempre la versió consolidada al BOPA i la sèrie completa d'Estadística abans de comparar xifres.",
+            ],
+            citations=citations,
+        )
+        key_quote = (
+            evidence[0].exact_quote[:300]
+            if evidence
+            else "No s'han localitzat fragments oficials específics al corpus per a aquest tema."
+        )
+        return brief, key_quote
+
 
 def _classify_claim_heuristic(statement: str) -> ClaimType:
+    if is_open_context_question(statement):
+        return ClaimType.NO_VERIFICABLE_OPINIO
     norm = normalize_text(statement)
     if any(
         kw in norm
@@ -623,6 +745,21 @@ def _classify_claim_heuristic(statement: str) -> ClaimType:
         ]
     ):
         return ClaimType.NORMATIVA_PROCEDIMENTAL
+    if any(
+        kw in norm
+        for kw in [
+            "permetra",
+            "oportunitats",
+            "identitat",
+            "reivindica",
+            "defensa que",
+            "aposta per",
+            "compromis",
+            "futur del pais",
+            "cooperacio",
+        ]
+    ):
+        return ClaimType.NO_VERIFICABLE_OPINIO
     return ClaimType.NORMATIVA_PROCEDIMENTAL
 
 

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 from enum import Enum
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -162,13 +162,48 @@ class PlainLanguageSummary(BaseModel):
     )
 
 
+class OfficialContextBrief(BaseModel):
+    """Fitxa de Context Oficial quan l'entrada és una pregunta o un debat polític sense veredicte binari."""
+
+    topic_title: str = Field(
+        ...,
+        description="Títol curt i neutre del tema institucional/públic analitzat.",
+    )
+    why_context_mode: str = Field(
+        ...,
+        description="Explicació breu de per què s'ofereix Context Oficial (opinió, promesa futura o consulta oberta).",
+    )
+    legal_framework: list[str] = Field(
+        default_factory=list,
+        description="Punts clau del marc legal vigent (BOPA / jurisprudència TC-TSJ) ancorats als fragments recuperats.",
+    )
+    official_data: list[str] = Field(
+        default_factory=list,
+        description="Dades o xifres oficials (Estadística, Pressupostos, CASS) ancorades als fragments recuperats.",
+    )
+    parliamentary_record: list[str] = Field(
+        default_factory=list,
+        description="Antecedents, debats o votacions recents al Consell General ancorats als fragments recuperats.",
+    )
+    key_questions_to_watch: list[str] = Field(
+        default_factory=list,
+        description="Claus pràctiques per a periodistes i ciutadans per seguir o contrastar el debat.",
+    )
+    citations: list[CitationLink] = Field(default_factory=list)
+
+
 class ClaimVerificationResult(BaseModel):
+    analysis_mode: Literal["fact_check", "official_context"] = Field(
+        default="fact_check",
+        description="'fact_check' (veredicte sobre afirmació factual) o 'official_context' (dossier oficial sobre tema/opinió/consulta).",
+    )
     claim: ExtractedClaim
     evidence: list[EvidenceFragment] = Field(default_factory=list)
     defense: DefenseAnalysis
     audit: AuditAnalysis
     verdict: ArbiterVerdict
     plain_language: PlainLanguageSummary
+    official_context: OfficialContextBrief | None = None
 
 
 class StatementVerifyRequest(BaseModel):
@@ -199,10 +234,13 @@ class SessionVerifyRequest(BaseModel):
 
 class VerificationReport(BaseModel):
     report_id: str
-    mode: str = Field(..., description="'single_statement' o 'session_transcript'")
+    mode: str = Field(..., description="'single_statement', 'session_transcript' o 'article_news'")
     engine_mode: str = Field(..., description="'openai' o 'demo'")
     session_title: str | None = None
     session_date: str | None = None
+    source_article_used: bool = False
+    source_article_chars: int = 0
+    source_article_note: str | None = None
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     total_claims: int
     verdict_counts: dict[str, int] = Field(default_factory=dict)

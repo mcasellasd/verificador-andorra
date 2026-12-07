@@ -251,6 +251,10 @@ class RssandVerifyNewsRequest(BaseModel):
     practice_area: str = Field(default="", description="Àrea temàtica detectada per RSSAnd.")
     collections: list[CollectionKey] | None = Field(default=None)
     top_k: int = Field(default=5, ge=1, le=10)
+    fetch_article: bool = Field(
+        default=True,
+        description="Si és true i hi ha `link`, llegeix el cos públic de la notícia per extreure afirmacions verificables reals.",
+    )
 
 
 class RssandIngestRequest(BaseModel):

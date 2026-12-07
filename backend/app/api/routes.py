@@ -13,6 +13,7 @@ from app.config import Settings, get_settings
 from app.corpus.ingestion import ingest_document, parse_pdf_tables_to_markdown
 from app.corpus.qdrant_store import CorpusStore, get_corpus_store
 from app.glossary.terminology import AndorraGlossary, get_glossary
+from app.integrations.article_extractor import fetch_article_text
 from app.integrations.consell_general_sync import (
     DiariSyncRequest,
     DiariSyncRunSummary,
@@ -223,7 +224,31 @@ async def verify_rssand_news(
     pipeline: FactCheckPipeline = Depends(get_pipeline),
 ) -> VerificationReport:
     statement_req = build_statement_from_news(request)
-    return await pipeline.verify_statement(statement_req)
+    article_text: str | None = None
+    article_used = False
+    article_chars = 0
+    article_note: str | None = None
+
+    if request.fetch_article and request.link.strip():
+        extracted = await fetch_article_text(request.link)
+        article_used = extracted.fetched_ok
+        article_chars = extracted.char_count
+        article_note = extracted.note
+        if extracted.fetched_ok:
+            article_text = extracted.text
+
+    return await pipeline.verify_article_news(
+        title=request.title,
+        snippet=request.snippet,
+        article_text=article_text,
+        speaker=statement_req.speaker,
+        context=statement_req.context,
+        collections=request.collections,
+        top_k=request.top_k,
+        source_article_used=article_used,
+        source_article_chars=article_chars,
+        source_article_note=article_note,
+    )
 
 
 @router.post("/integrations/rssand/ingest", response_model=RssandIngestResponse)
