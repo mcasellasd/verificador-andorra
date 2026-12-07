@@ -9,10 +9,12 @@ import { SessionPanel } from "@/components/SessionPanel";
 import { CorpusInspectorPanel } from "@/components/CorpusInspectorPanel";
 import { NewsPanel } from "@/components/NewsPanel";
 import { MethodologyPanel } from "@/components/MethodologyPanel";
+import { XPanel } from "@/components/XPanel";
 
 export default function HomePage() {
   const [activeTab, setActiveTab] = useState<ActiveTab>("news");
   const [statementDraft, setStatementDraft] = useState<StatementDraft | null>(null);
+  const [xRefreshToken, setXRefreshToken] = useState(0);
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [healthError, setHealthError] = useState<string | null>(null);
 
@@ -45,7 +47,18 @@ export default function HomePage() {
       <main className="container main-content">
         <section className="page-panel" aria-label="Verificacions" hidden={activeTab !== "news"}>
           <NewsPanel
+            xRefreshToken={xRefreshToken}
             onCorpusUpdated={refreshHealth}
+            onOpenXTab={() => selectTab("x")}
+            onEditInVerifier={(draft) => {
+              setStatementDraft({ ...draft, nonce: Date.now() });
+              selectTab("statement");
+            }}
+          />
+        </section>
+        <section className="page-panel" aria-label="X / Piulades" hidden={activeTab !== "x"}>
+          <XPanel
+            onPostsUpdated={() => setXRefreshToken((n) => n + 1)}
             onEditInVerifier={(draft) => {
               setStatementDraft({ ...draft, nonce: Date.now() });
               selectTab("statement");

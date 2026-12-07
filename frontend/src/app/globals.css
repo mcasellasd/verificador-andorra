@@ -1628,3 +1628,88 @@ select {
     flex-direction: column;
   }
 }
+
+/* === X (Twitter) Validador i Radar === */
+.x-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.22rem 0.6rem;
+  border-radius: 2px;
+  background: #111111;
+  color: #ffffff;
+  font-family: var(--font-mono), monospace;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.x-checkbox-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+  color: var(--ink-secondary);
+  cursor: pointer;
+}
+
+.x-preview-card {
+  margin-block-start: 1.25rem;
+  padding: 1rem 1.15rem;
+  border: 1px solid var(--border-strong);
+  border-inline-start: 4px solid #111111;
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+  display: grid;
+  gap: 0.7rem;
+}
+
+.x-post-body {
+  margin: 0.35rem 0 0;
+  font-family: var(--font-serif), sans-serif;
+  font-size: 1.06rem;
+  font-weight: 500;
+  line-height: 1.5;
+  color: var(--ink);
+  white-space: pre-line;
+}
+
+.x-quote-card {
+  padding: 0.75rem 0.9rem;
+  border: 1px solid var(--border);
+  border-inline-start: 3px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.x-quote-card p {
+  margin: 0.25rem 0 0;
+  font-size: 0.88rem;
+  color: var(--ink-secondary);
+}
+
+.x-radar-section {
+  margin-block-start: 1.5rem;
+}
+
+.x-watchlist-box {
+  margin-block-start: 0.85rem;
+  padding: 0.95rem 1.05rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-subtle);
+}
+
+.x-watchlist-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-block-end: 0.65rem;
+}
+
+.x-account-chip {
+  font-family: var(--font-mono), monospace;
+  font-size: 0.76rem;
+}

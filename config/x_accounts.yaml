@@ -1,0 +1,80 @@
+# Llista curada de comptes d'X (Twitter) d'institucions, Govern, Consell General i partits d'Andorra
+# Utilitzada pel Radar d'X per detectar afirmacions polítiques contrastables contra fonts oficials.
+
+accounts:
+  - handle: GovernAndorra
+    display_name: "Govern d'Andorra"
+    role: "Institució oficial"
+    category: "institucio"
+    party: "Govern d'Andorra"
+    enabled: true
+
+  - handle: XavierEspot
+    display_name: "Xavier Espot"
+    role: "Cap de Govern"
+    category: "govern"
+    party: "Demòcrates"
+    enabled: true
+
+  - handle: ConsellGeneral
+    display_name: "Consell General"
+    role: "Parlament d'Andorra"
+    category: "institucio"
+    party: "Consell General"
+    enabled: true
+
+  - handle: ImmaTorFaus
+    display_name: "Imma Tor Faus"
+    role: "Ministra d'Afers Exteriors"
+    category: "govern"
+    party: "Govern d'Andorra"
+    enabled: true
+
+  - handle: ConxitaMarsol
+    display_name: "Conxita Marsol"
+    role: "Ministra de Presidència, Economia, Treball i Habitatge"
+    category: "govern"
+    party: "Demòcrates"
+    enabled: true
+
+  - handle: democratesAD
+    display_name: "Demòcrates per Andorra"
+    role: "Grup parlamentari i partit"
+    category: "partit"
+    party: "Demòcrates (DA)"
+    enabled: true
+
+  - handle: Concordia_AD
+    display_name: "Concòrdia"
+    role: "Grup parlamentari i partit"
+    category: "partit"
+    party: "Concòrdia"
+    enabled: true
+
+  - handle: PSAndorra
+    display_name: "Partit Socialdemòcrata"
+    role: "Grup parlamentari i partit"
+    category: "partit"
+    party: "Partit Socialdemòcrata (PS)"
+    enabled: true
+
+  - handle: AndorraEndavant
+    display_name: "Andorra Endavant"
+    role: "Grup parlamentari i partit"
+    category: "partit"
+    party: "Andorra Endavant (AE)"
+    enabled: true
+
+  - handle: CiutadansComp
+    display_name: "Ciutadans Compromesos"
+    role: "Grup parlamentari i partit"
+    category: "partit"
+    party: "Ciutadans Compromesos"
+    enabled: true
+
+  - handle: LiberalsAndorra
+    display_name: "Liberals d'Andorra"
+    role: "Partit polític"
+    category: "partit"
+    party: "Liberals d'Andorra"
+    enabled: true

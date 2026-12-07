@@ -4,6 +4,7 @@ import hashlib
 import logging
 import math
 import re
+import time
 import uuid
 from functools import lru_cache
 from pathlib import Path
@@ -61,6 +62,9 @@ class HashEmbedder:
         norm_val = math.sqrt(sum(v * v for v in vec)) or 1.0
         return [v / norm_val for v in vec]
 
+    def embed_batch(self, texts: list[str], batch_size: int = 32) -> list[list[float]]:
+        return [self.embed(text) for text in texts]
+
 
 class OpenAIEmbedder:
     """Wrapper per als embeddings d'OpenAI (`text-embedding-3-small` / `large`)."""
@@ -73,6 +77,11 @@ class OpenAIEmbedder:
         self.dim = dim
         self._cache: dict[str, list[float]] = {}
 
+    def _remember(self, text: str, vec: list[float]) -> None:
+        if len(self._cache) >= 256:
+            self._cache.pop(next(iter(self._cache)))
+        self._cache[text] = vec
+
     def embed(self, text: str) -> list[float]:
         cached = self._cache.get(text)
         if cached is not None:
@@ -83,10 +92,28 @@ class OpenAIEmbedder:
             dimensions=self.dim,
         )
         vec = list(response.data[0].embedding)
-        if len(self._cache) >= 256:
-            self._cache.pop(next(iter(self._cache)))
-        self._cache[text] = vec
+        self._remember(text, vec)
         return vec
+
+    def embed_batch(self, texts: list[str], batch_size: int = 32) -> list[list[float]]:
+        if not texts:
+            return []
+        results: list[list[float] | None] = [self._cache.get(t) for t in texts]
+        missing_indices = [idx for idx, vec in enumerate(results) if vec is None]
+        for start in range(0, len(missing_indices), max(1, batch_size)):
+            batch_idxs = missing_indices[start : start + max(1, batch_size)]
+            batch_inputs = [texts[idx] for idx in batch_idxs]
+            response = self.client.embeddings.create(
+                model=self.model,
+                input=batch_inputs,
+                dimensions=self.dim,
+            )
+            ordered = sorted(response.data, key=lambda item: getattr(item, "index", 0))
+            for idx, item in zip(batch_idxs, ordered):
+                vec = list(item.embedding)
+                results[idx] = vec
+                self._remember(texts[idx], vec)
+        return [vec if vec is not None else [] for vec in results]
 
 
 class DeepInfraEmbedder:
@@ -104,30 +131,70 @@ class DeepInfraEmbedder:
         self.api_key = api_key
         self.model = model
         self.dim = dim
-        self._http = httpx.Client(timeout=30.0)
+        self._http = httpx.Client(timeout=60.0)
         self._cache: dict[str, list[float]] = {}
+
+    def _remember(self, trimmed: str, vec: list[float]) -> None:
+        if len(self._cache) >= 256:
+            self._cache.pop(next(iter(self._cache)))
+        self._cache[trimmed] = vec
+
+    def _post_embeddings(self, inputs: list[str]) -> list[list[float]]:
+        import httpx
+
+        last_exc: Exception | None = None
+        for attempt in range(3):
+            try:
+                response = self._http.post(
+                    self.API_URL,
+                    headers={"Authorization": f"Bearer {self.api_key}"},
+                    json={
+                        "model": self.model,
+                        "input": inputs,
+                        "encoding_format": "float",
+                    },
+                )
+                if response.status_code in {429, 500, 502, 503, 504} and attempt < 2:
+                    time.sleep(0.8 * (attempt + 1))
+                    continue
+                response.raise_for_status()
+                payload = response.json()
+                data = payload["data"]
+                if data and isinstance(data[0], dict) and "index" in data[0]:
+                    data = sorted(data, key=lambda item: int(item["index"]))
+                return [[float(v) for v in item["embedding"]] for item in data]
+            except (httpx.TransportError, httpx.HTTPStatusError) as exc:
+                last_exc = exc
+                if attempt < 2:
+                    time.sleep(0.8 * (attempt + 1))
+                    continue
+                raise
+        assert last_exc is not None
+        raise last_exc
 
     def embed(self, text: str) -> list[float]:
         trimmed = text[:6000]
         cached = self._cache.get(trimmed)
         if cached is not None:
             return cached
-        response = self._http.post(
-            self.API_URL,
-            headers={"Authorization": f"Bearer {self.api_key}"},
-            json={
-                "model": self.model,
-                "input": [trimmed],
-                "encoding_format": "float",
-            },
-        )
-        response.raise_for_status()
-        payload = response.json()
-        vec = [float(v) for v in payload["data"][0]["embedding"]]
-        if len(self._cache) >= 256:
-            self._cache.pop(next(iter(self._cache)))
-        self._cache[trimmed] = vec
+        vec = self._post_embeddings([trimmed])[0]
+        self._remember(trimmed, vec)
         return vec
+
+    def embed_batch(self, texts: list[str], batch_size: int = 32) -> list[list[float]]:
+        if not texts:
+            return []
+        trimmed_list = [t[:6000] for t in texts]
+        results: list[list[float] | None] = [self._cache.get(t) for t in trimmed_list]
+        missing_indices = [idx for idx, vec in enumerate(results) if vec is None]
+        for start in range(0, len(missing_indices), max(1, batch_size)):
+            batch_idxs = missing_indices[start : start + max(1, batch_size)]
+            batch_inputs = [trimmed_list[idx] for idx in batch_idxs]
+            vectors = self._post_embeddings(batch_inputs)
+            for idx, vec in zip(batch_idxs, vectors):
+                results[idx] = vec
+                self._remember(trimmed_list[idx], vec)
+        return [vec if vec is not None else [] for vec in results]
 
 
 class DeepInfraReranker:
@@ -145,7 +212,7 @@ class DeepInfraReranker:
 
         self.api_key = api_key
         self.model = model
-        self._http = httpx.Client(timeout=30.0)
+        self._http = httpx.Client(timeout=15.0)
 
     def score_documents(self, query: str, documents: list[str]) -> list[float]:
         if not documents:
@@ -231,10 +298,16 @@ class CorpusStore:
 
     def _init_qdrant_client(self) -> QdrantClient:
         if self.settings.qdrant_mode == "remote":
+            from urllib.parse import urlparse
+
+            parsed = urlparse(self.settings.qdrant_url)
+            resolved_port = parsed.port or (443 if parsed.scheme == "https" else 6333)
             return QdrantClient(
                 url=self.settings.qdrant_url,
+                port=resolved_port,
                 api_key=self.settings.qdrant_api_key or None,
                 timeout=15.0,
+                check_compatibility=False,
             )
         if self.settings.qdrant_mode == "memory":
             return QdrantClient(location=":memory:")
@@ -270,7 +343,7 @@ class CorpusStore:
             )
         return name
 
-    def upsert_documents(self, docs: list[OfficialDocumentInput]) -> int:
+    def upsert_documents(self, docs: list[OfficialDocumentInput], batch_size: int = 64) -> int:
         grouped: dict[CollectionKey, list[OfficialDocumentInput]] = {}
         for doc in docs:
             grouped.setdefault(doc.collection, []).append(doc)
@@ -278,10 +351,13 @@ class CorpusStore:
         total = 0
         for logical_key, batch in grouped.items():
             name = self.ensure_collection(logical_key)
-            points: list[qmodels.PointStruct] = []
+            field_map = self.get_payload_fields(logical_key)
+            text_key = field_map.get("text", "text")
+            title_key = field_map.get("title", "titol")
+
+            prepared_payloads: list[dict[str, Any]] = []
+            embed_inputs: list[str] = []
             for doc in batch:
-                field_map = self.get_payload_fields(logical_key)
-                text_key = field_map.get("text", "text")
                 payload = dict(doc.metadata)
                 # Serialitzem dates a ISO string perquè Qdrant accepti JSON pur
                 for k, v in list(payload.items()):
@@ -289,22 +365,63 @@ class CorpusStore:
                         payload[k] = v.isoformat()
                 payload[text_key] = doc.text
                 payload["_logical_collection"] = logical_key.value
+                prepared_payloads.append(payload)
 
-                title_val = payload.get(field_map.get("title", "titol"), "")
-                embed_input = f"{title_val}\n{doc.text}".strip()
-                vector = self.embedder.embed(embed_input)
+                title_val = payload.get(title_key, "")
+                embed_inputs.append(f"{title_val}\n{doc.text}".strip())
 
-                points.append(
-                    qmodels.PointStruct(
-                        id=deterministic_point_id(doc.id),
-                        vector=vector,
-                        payload=payload,
-                    )
+            if hasattr(self.embedder, "embed_batch"):
+                vectors = self.embedder.embed_batch(embed_inputs, batch_size=32)
+            else:
+                vectors = [self.embedder.embed(text) for text in embed_inputs]
+
+            points = [
+                qmodels.PointStruct(
+                    id=deterministic_point_id(doc.id),
+                    vector=vector,
+                    payload=payload,
                 )
+                for doc, vector, payload in zip(batch, vectors, prepared_payloads)
+            ]
 
-            self.client.upsert(collection_name=name, points=points)
+            step = max(1, batch_size)
+            for start in range(0, len(points), step):
+                self.client.upsert(collection_name=name, points=points[start : start + step])
             total += len(points)
         return total
+
+    def get_indexed_field_values(
+        self,
+        logical_key: CollectionKey,
+        fields: list[str],
+    ) -> dict[str, set[str]]:
+        collected: dict[str, set[str]] = {field: set() for field in fields}
+        if not fields:
+            return collected
+        name = self.get_collection_name(logical_key)
+        if not self.collection_exists(name):
+            return collected
+        try:
+            offset: Any = None
+            while True:
+                records, offset = self.client.scroll(
+                    collection_name=name,
+                    limit=256,
+                    offset=offset,
+                    with_payload=fields,
+                    with_vectors=False,
+                )
+                for record in records:
+                    payload = getattr(record, "payload", None) or {}
+                    for field in fields:
+                        val = payload.get(field)
+                        if val is not None and str(val).strip():
+                            collected[field].add(str(val).strip())
+                if offset is None or not records:
+                    break
+        except Exception as exc:
+            logger.warning("No s'han pogut llegir valors indexats de %s: %s", name, exc)
+        return collected
 
     def ensure_collections_and_seed(self) -> int:
         from app.corpus.seed_data import get_seed_documents

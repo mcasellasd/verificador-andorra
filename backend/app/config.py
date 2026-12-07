@@ -60,6 +60,17 @@ class Settings(BaseSettings):
         default="https://actualitat-juridica.up.railway.app", alias="RSSAND_API_URL"
     )
 
+    # Integració X (Twitter): validació de piulades i Radar automàtic
+    x_bearer_token: str = Field(default="", alias="X_BEARER_TOKEN")
+    x_rss_bridge_url: str = Field(default="", alias="X_RSS_BRIDGE_URL")
+    x_radar_enabled: bool = Field(default=True, alias="X_RADAR_ENABLED")
+    x_radar_interval_minutes: int = Field(default=30, alias="X_RADAR_INTERVAL_MINUTES")
+    x_radar_startup_delay_seconds: int = Field(default=25, alias="X_RADAR_STARTUP_DELAY_SECONDS")
+    x_radar_state_path: str = Field(
+        default=str(PROJECT_ROOT / "data" / "x_radar_state.json"),
+        alias="X_RADAR_STATE_PATH",
+    )
+
     # Qdrant
     qdrant_mode: Literal["remote", "local", "memory"] = Field(
         default="local", alias="QDRANT_MODE"
@@ -77,6 +88,66 @@ class Settings(BaseSettings):
     qdrant_collection_justicia: str = Field(default="", alias="QDRANT_COLLECTION_JUSTICIA")
 
     auto_seed_demo_corpus: bool = Field(default=True, alias="AUTO_SEED_DEMO_CORPUS")
+
+    # Sincronització automatitzada del Diari oficial del Consell General
+    diari_sync_enabled: bool = Field(default=True, alias="DIARI_SYNC_ENABLED")
+    diari_sync_interval_hours: float = Field(default=24.0, alias="DIARI_SYNC_INTERVAL_HOURS")
+    diari_sync_startup_delay_seconds: int = Field(
+        default=45, alias="DIARI_SYNC_STARTUP_DELAY_SECONDS"
+    )
+    diari_sync_min_year: int = Field(default=2019, alias="DIARI_SYNC_MIN_YEAR")
+    diari_sync_max_docs_per_run: int = Field(default=10, alias="DIARI_SYNC_MAX_DOCS_PER_RUN")
+    diari_sync_portlet_url: str = Field(
+        default="https://www.consellgeneral.ad/ca/portlet-portada/diari-del-consell-general",
+        alias="DIARI_SYNC_PORTLET_URL",
+    )
+    diari_sync_archive_url: str = Field(
+        default="https://www.consellgeneral.ad/ca/arxiu/diari-oficial-del-consell-general-1",
+        alias="DIARI_SYNC_ARCHIVE_URL",
+    )
+    diari_sync_state_path: str = Field(
+        default=str(PROJECT_ROOT / "data" / "diari_consell_sync_state.json"),
+        alias="DIARI_SYNC_STATE_PATH",
+    )
+
+    # Sincronització de la Seu Electrònica del Consell General (Actes del Ple + BCG 2023-2026+)
+    seu_sync_enabled: bool = Field(default=True, alias="SEU_SYNC_ENABLED")
+    seu_sync_base_url: str = Field(
+        default="https://seu.consellgeneral.ad", alias="SEU_SYNC_BASE_URL"
+    )
+    seu_sync_actes_root_category: int = Field(
+        default=6, alias="SEU_SYNC_ACTES_ROOT_CATEGORY"
+    )
+    seu_sync_bcg_root_category: int = Field(
+        default=57, alias="SEU_SYNC_BCG_ROOT_CATEGORY"
+    )
+    seu_sync_ocr_enabled: bool = Field(default=True, alias="SEU_SYNC_OCR_ENABLED")
+    seu_sync_ocr_provider: Literal["auto", "deepinfra", "openai", "tesseract"] = Field(
+        default="auto", alias="SEU_SYNC_OCR_PROVIDER"
+    )
+    seu_sync_ocr_model: str = Field(
+        default="Qwen/Qwen3-VL-30B-A3B-Instruct", alias="SEU_SYNC_OCR_MODEL"
+    )
+    seu_sync_max_ocr_pages_per_doc: int = Field(
+        default=20, alias="SEU_SYNC_MAX_OCR_PAGES_PER_DOC"
+    )
+
+    # Sincronització automatitzada d'Estadística, Pressupostos i CASS (`estadistica_gov`)
+    estadistica_sync_enabled: bool = Field(default=True, alias="ESTADISTICA_SYNC_ENABLED")
+    estadistica_sync_interval_hours: float = Field(
+        default=24.0, alias="ESTADISTICA_SYNC_INTERVAL_HOURS"
+    )
+    estadistica_sync_startup_delay_seconds: int = Field(
+        default=90, alias="ESTADISTICA_SYNC_STARTUP_DELAY_SECONDS"
+    )
+    estadistica_sync_min_year: int = Field(default=2024, alias="ESTADISTICA_SYNC_MIN_YEAR")
+    estadistica_sync_max_docs_per_run: int = Field(
+        default=40, alias="ESTADISTICA_SYNC_MAX_DOCS_PER_RUN"
+    )
+    estadistica_sync_state_path: str = Field(
+        default=str(PROJECT_ROOT / "data" / "estadistica_gov_sync_state.json"),
+        alias="ESTADISTICA_SYNC_STATE_PATH",
+    )
 
     # API
     backend_host: str = Field(default="0.0.0.0", alias="BACKEND_HOST")
@@ -142,3 +213,14 @@ def load_glossary_config() -> dict[str, Any]:
     path = CONFIG_DIR / "andorra_glossary.yaml"
     with path.open("r", encoding="utf-8") as fh:
         return yaml.safe_load(fh) or {}
+
+
+@lru_cache(maxsize=1)
+def load_x_accounts_config() -> list[dict[str, Any]]:
+    path = CONFIG_DIR / "x_accounts.yaml"
+    if not path.exists():
+        return []
+    with path.open("r", encoding="utf-8") as fh:
+        payload = yaml.safe_load(fh) or {}
+    accounts = payload.get("accounts") if isinstance(payload, dict) else []
+    return [item for item in accounts if isinstance(item, dict) and item.get("handle")]

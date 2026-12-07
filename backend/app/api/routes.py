@@ -13,6 +13,20 @@ from app.config import Settings, get_settings
 from app.corpus.ingestion import ingest_document, parse_pdf_tables_to_markdown
 from app.corpus.qdrant_store import CorpusStore, get_corpus_store
 from app.glossary.terminology import AndorraGlossary, get_glossary
+from app.integrations.consell_general_sync import (
+    DiariSyncRequest,
+    DiariSyncRunSummary,
+    DiariSyncService,
+    DiariSyncStatusResponse,
+    get_diari_sync_service,
+)
+from app.integrations.estadistica_gov_sync import (
+    EstadisticaGovSyncService,
+    EstadisticaSyncRequest,
+    EstadisticaSyncRunSummary,
+    EstadisticaSyncStatusResponse,
+    get_estadistica_sync_service,
+)
 from app.integrations.rssand_client import (
     RssandIngestRequest,
     RssandIngestResponse,
@@ -23,6 +37,21 @@ from app.integrations.rssand_client import (
     fetch_rssand_news,
     fetch_rssand_parliamentary,
     ingest_from_rssand,
+)
+from app.integrations.x_client import (
+    XAccountConfig,
+    XAccountsStatusResponse,
+    XAccountUpsertRequest,
+    XExtractionError,
+    XInspectRequest,
+    XPostItem,
+    XPostsResponse,
+    XRadarScanSummary,
+    XRadarService,
+    XVerifyRequest,
+    XVerifyResponse,
+    build_statement_from_x_post,
+    get_x_radar_service,
 )
 from app.models.corpus import CollectionKey, OfficialDocumentInput, QdrantCollectionStatus
 from app.models.verification import (
@@ -218,3 +247,120 @@ async def ingest_rssand_official_sources(
             status_code=502,
             detail=f"No s'ha pogut ingerir des de RSSAnd ({base_url}): {exc}",
         ) from exc
+
+
+@router.get("/corpus/consell-general/sync/status", response_model=DiariSyncStatusResponse)
+def get_consell_general_sync_status(
+    sync_service: DiariSyncService = Depends(get_diari_sync_service),
+) -> DiariSyncStatusResponse:
+    return sync_service.get_status()
+
+
+@router.post(
+    "/corpus/consell-general/sync",
+    response_model=DiariSyncRunSummary | DiariSyncStatusResponse,
+)
+async def trigger_consell_general_sync(
+    request: DiariSyncRequest | None = None,
+    sync_service: DiariSyncService = Depends(get_diari_sync_service),
+) -> DiariSyncRunSummary | DiariSyncStatusResponse:
+    return await sync_service.trigger_sync(request or DiariSyncRequest())
+
+
+@router.get("/corpus/estadistica/sync/status", response_model=EstadisticaSyncStatusResponse)
+def get_estadistica_sync_status(
+    sync_service: EstadisticaGovSyncService = Depends(get_estadistica_sync_service),
+) -> EstadisticaSyncStatusResponse:
+    return sync_service.get_status()
+
+
+@router.post(
+    "/corpus/estadistica/sync",
+    response_model=EstadisticaSyncRunSummary | EstadisticaSyncStatusResponse,
+)
+async def trigger_estadistica_sync(
+    request: EstadisticaSyncRequest | None = None,
+    sync_service: EstadisticaGovSyncService = Depends(get_estadistica_sync_service),
+) -> EstadisticaSyncRunSummary | EstadisticaSyncStatusResponse:
+    return await sync_service.trigger_sync(request or EstadisticaSyncRequest())
+
+
+@router.get("/integrations/x/accounts", response_model=XAccountsStatusResponse)
+def list_x_accounts(
+    x_service: XRadarService = Depends(get_x_radar_service),
+) -> XAccountsStatusResponse:
+    return x_service.get_status()
+
+
+@router.post("/integrations/x/accounts", response_model=XAccountConfig)
+def upsert_x_account(
+    request: XAccountUpsertRequest,
+    x_service: XRadarService = Depends(get_x_radar_service),
+) -> XAccountConfig:
+    try:
+        return x_service.upsert_account(request)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.get("/integrations/x/posts", response_model=XPostsResponse)
+async def list_x_posts(
+    kind: Literal["controversial", "all"] = Query(default="controversial"),
+    handle: str | None = Query(default=None),
+    q: str | None = Query(default=None),
+    limit: int = Query(default=40, ge=1, le=120),
+    refresh: bool = Query(default=False),
+    x_service: XRadarService = Depends(get_x_radar_service),
+) -> XPostsResponse:
+    if refresh and x_service.provider_mode != "manual_only":
+        await x_service.scan_watchlist()
+    return x_service.list_posts(kind=kind, handle=handle, query=q, limit=limit)
+
+
+@router.post("/integrations/x/inspect", response_model=XPostItem)
+async def inspect_x_post(
+    request: XInspectRequest,
+    x_service: XRadarService = Depends(get_x_radar_service),
+) -> XPostItem:
+    try:
+        return await x_service.inspect_input(request)
+    except XExtractionError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.post("/integrations/x/verify", response_model=XVerifyResponse)
+async def verify_x_post(
+    request: XVerifyRequest,
+    x_service: XRadarService = Depends(get_x_radar_service),
+    pipeline: FactCheckPipeline = Depends(get_pipeline),
+) -> XVerifyResponse:
+    try:
+        post = await x_service.inspect_input(
+            XInspectRequest(
+                url_or_text=request.url_or_text,
+                author_handle=request.author_handle,
+                author_name=request.author_name,
+                thread_context=request.thread_context,
+            )
+        )
+    except XExtractionError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+    if request.save_to_radar:
+        x_service.record_post(post)
+
+    statement_req = build_statement_from_x_post(
+        post,
+        collections=request.collections,
+        top_k=request.top_k,
+    )
+    report = await pipeline.verify_statement(statement_req)
+    return XVerifyResponse(post=post, report=report)
+
+
+@router.post("/integrations/x/radar/scan", response_model=XRadarScanSummary)
+async def trigger_x_radar_scan(
+    max_per_account: int = Query(default=8, ge=1, le=25),
+    x_service: XRadarService = Depends(get_x_radar_service),
+) -> XRadarScanSummary:
+    return await x_service.scan_watchlist(max_per_account=max_per_account)

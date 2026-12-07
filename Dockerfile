@@ -44,7 +44,12 @@ COPY --from=frontend-builder /app/frontend/.next/standalone ./frontend
 COPY --from=frontend-builder /app/frontend/.next/static ./frontend/.next/static
 
 COPY start.sh ./start.sh
-RUN chmod +x ./start.sh
+RUN chmod +x ./start.sh \
+    && groupadd --system appuser \
+    && useradd --system --gid appuser --home-dir /app --shell /usr/sbin/nologin appuser \
+    && mkdir -p /app/data \
+    && chown -R appuser:appuser /app
 
+USER appuser
 EXPOSE 3000
 CMD ["./start.sh"]

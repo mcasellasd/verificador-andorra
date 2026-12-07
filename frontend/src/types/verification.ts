@@ -176,3 +176,113 @@ export interface GlossaryTerm {
   avoid_confusion_with: string[];
   related_collections: string[];
 }
+
+export interface DiariSyncRunSummary {
+  started_at: string;
+  finished_at: string;
+  status: "ok" | "partial" | "error" | "dry_run";
+  discovered_total: number;
+  already_indexed: number;
+  processed_docs: number;
+  chunks_indexed: number;
+  indexed_codes: string[];
+  skipped_codes: string[];
+  errors: string[];
+}
+
+export interface DiariSyncStatusResponse {
+  scheduler_enabled: boolean;
+  interval_hours: number;
+  is_running: boolean;
+  last_run_at: string | null;
+  next_run_at: string | null;
+  indexed_sessions_count: number;
+  last_summary: DiariSyncRunSummary | null;
+}
+
+export interface EstadisticaSyncStatusResponse {
+  scheduler_enabled: boolean;
+  interval_hours: number;
+  is_running: boolean;
+  last_run_at: string | null;
+  next_run_at: string | null;
+  indexed_docs_count: number;
+  last_summary: DiariSyncRunSummary | null;
+}
+
+export interface XAccountConfig {
+  handle: string;
+  display_name: string;
+  role: string;
+  category: "institucio" | "govern" | "parlament" | "partit" | "altre";
+  party: string;
+  enabled: boolean;
+}
+
+export interface XPostItem {
+  post_id: string;
+  tweet_id: string | null;
+  url: string;
+  author_handle: string;
+  author_name: string;
+  author_role: string;
+  text: string;
+  thread_context: string | null;
+  quoted_text: string | null;
+  quoted_author: string | null;
+  published_at: string;
+  captured_at: string;
+  origin: "manual" | "radar_api" | "radar_rss";
+  extraction_method: string;
+  source_badge: string;
+  is_monitored_account: boolean;
+  is_political_claim: boolean;
+  is_verifiable_claim: boolean;
+  controversy_score: number;
+  detected_actors: string[];
+  detected_signals: string[];
+  extracted_quote: string | null;
+}
+
+export interface XRadarScanSummary {
+  started_at: string;
+  finished_at: string;
+  provider: "x_api_v2" | "rss_bridge" | "manual_only";
+  status: "ok" | "partial" | "manual_only" | "error";
+  accounts_checked: number;
+  fetched_posts: number;
+  new_posts: number;
+  controversial_posts: number;
+  message: string;
+  errors: string[];
+}
+
+export interface XAccountsStatusResponse {
+  provider_mode: "x_api_v2" | "rss_bridge" | "manual_only";
+  scheduler_enabled: boolean;
+  interval_minutes: number;
+  is_scanning: boolean;
+  last_scan_at: string | null;
+  next_scan_at: string | null;
+  total_accounts: number;
+  enabled_accounts: number;
+  total_posts_captured: number;
+  controversial_posts_count: number;
+  last_summary: XRadarScanSummary | null;
+  accounts: XAccountConfig[];
+}
+
+export interface XPostsResponse {
+  provider_mode: "x_api_v2" | "rss_bridge" | "manual_only";
+  last_scan_at: string | null;
+  total: number;
+  controversial_count: number;
+  all_count: number;
+  monitored_accounts_count: number;
+  items: XPostItem[];
+}
+
+export interface XVerifyResponse {
+  post: XPostItem;
+  report: VerificationReport;
+}

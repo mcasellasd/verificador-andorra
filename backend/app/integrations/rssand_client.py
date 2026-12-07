@@ -506,7 +506,7 @@ def map_official_news_to_documents(items: list[RssandNewsItem]) -> list[Official
             continue
 
         pub_date = _parse_iso_date(item.date)
-        digest = hashlib.sha1(f"{item.source_id}:{item.link or item.title}".encode("utf-8")).hexdigest()[:16]
+        digest = hashlib.sha256(f"{item.source_id}:{item.link or item.title}".encode("utf-8")).hexdigest()[:16]
         tags = [t for t in [item.source_id, item.practice_area, item.legal_stage, "rssand"] if t]
 
         if item.source_id == "consell_noticies":
@@ -577,7 +577,7 @@ def map_parliamentary_to_documents(
         doc_id = (
             f"rssand-parl-{item.id}"
             if item.id
-            else f"rssand-parl-{hashlib.sha1(item.title.encode('utf-8')).hexdigest()[:14]}"
+            else f"rssand-parl-{hashlib.sha256(item.title.encode('utf-8')).hexdigest()[:14]}"
         )
         tags = [t for t in ["consell_general", item.type, item.stage, "rssand_parlamentari"] if t]
 

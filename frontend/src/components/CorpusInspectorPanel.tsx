@@ -1,10 +1,20 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Database, RefreshCw, Search, BookMarked } from "lucide-react";
-import { fetchGlossary, inspectCorpus, searchCorpus } from "@/lib/api";
+import { Database, RefreshCw, Search, BookMarked, CalendarClock } from "lucide-react";
+import {
+  fetchDiariSyncStatus,
+  fetchEstadisticaSyncStatus,
+  fetchGlossary,
+  inspectCorpus,
+  searchCorpus,
+  triggerDiariSync,
+  triggerEstadisticaSync,
+} from "@/lib/api";
 import type {
   CollectionKey,
+  DiariSyncStatusResponse,
+  EstadisticaSyncStatusResponse,
   EvidenceFragment,
   GlossaryTerm,
   QdrantCollectionStatus,
@@ -14,6 +24,10 @@ import { MarkdownDataTable } from "./MarkdownDataTable";
 export function CorpusInspectorPanel() {
   const [collections, setCollections] = useState<QdrantCollectionStatus[]>([]);
   const [glossary, setGlossary] = useState<GlossaryTerm[]>([]);
+  const [syncStatus, setSyncStatus] = useState<DiariSyncStatusResponse | null>(null);
+  const [syncingDiari, setSyncingDiari] = useState(false);
+  const [estSyncStatus, setEstSyncStatus] = useState<EstadisticaSyncStatusResponse | null>(null);
+  const [syncingEst, setSyncingEst] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -26,9 +40,16 @@ export function CorpusInspectorPanel() {
     setLoading(true);
     setError(null);
     try {
-      const [cols, glos] = await Promise.all([inspectCorpus(), fetchGlossary()]);
+      const [cols, glos, diari, est] = await Promise.all([
+        inspectCorpus(),
+        fetchGlossary(),
+        fetchDiariSyncStatus().catch(() => null),
+        fetchEstadisticaSyncStatus().catch(() => null),
+      ]);
       setCollections(cols);
       setGlossary(glos.terms);
+      if (diari) setSyncStatus(diari);
+      if (est) setEstSyncStatus(est);
     } catch (err) {
       setError(err instanceof Error ? err.message : "No s'ha pogut inspeccionar Qdrant.");
     } finally {
@@ -39,6 +60,86 @@ export function CorpusInspectorPanel() {
   useEffect(() => {
     loadData();
   }, []);
+
+  useEffect(() => {
+    if (!syncStatus?.is_running) return;
+    const timer = window.setInterval(async () => {
+      try {
+        const nextStatus = await fetchDiariSyncStatus();
+        setSyncStatus(nextStatus);
+        if (!nextStatus.is_running) {
+          const cols = await inspectCorpus();
+          setCollections(cols);
+        }
+      } catch {
+        // Ignora errors puntuals durant el polling
+      }
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [syncStatus?.is_running]);
+
+  useEffect(() => {
+    if (!estSyncStatus?.is_running) return;
+    const timer = window.setInterval(async () => {
+      try {
+        const nextStatus = await fetchEstadisticaSyncStatus();
+        setEstSyncStatus(nextStatus);
+        if (!nextStatus.is_running) {
+          const cols = await inspectCorpus();
+          setCollections(cols);
+        }
+      } catch {
+        // Ignora errors puntuals durant el polling
+      }
+    }, 3000);
+    return () => window.clearInterval(timer);
+  }, [estSyncStatus?.is_running]);
+
+  const handleSyncEstadistica = async () => {
+    setSyncingEst(true);
+    setError(null);
+    try {
+      const res = await triggerEstadisticaSync({ background: true, max_docs: 40 });
+      if ("scheduler_enabled" in res) {
+        setEstSyncStatus(res);
+      } else {
+        const nextStatus = await fetchEstadisticaSyncStatus();
+        setEstSyncStatus(nextStatus);
+        const cols = await inspectCorpus();
+        setCollections(cols);
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "No s'ha pogut iniciar la sincronització d'Estadística i CASS."
+      );
+    } finally {
+      setSyncingEst(false);
+    }
+  };
+
+  const handleSyncDiari = async () => {
+    setSyncingDiari(true);
+    setError(null);
+    try {
+      const res = await triggerDiariSync({ background: true, max_docs: 10 });
+      if ("scheduler_enabled" in res) {
+        setSyncStatus(res);
+      } else {
+        const nextStatus = await fetchDiariSyncStatus();
+        setSyncStatus(nextStatus);
+        const cols = await inspectCorpus();
+        setCollections(cols);
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "No s'ha pogut iniciar la sincronització del Diari."
+      );
+    } finally {
+      setSyncingDiari(false);
+    }
+  };
 
   const handleSearch = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -127,6 +228,98 @@ export function CorpusInspectorPanel() {
               )}
             </article>
           ))}
+        </div>
+
+        <div
+          className="card card-pad"
+          style={{
+            marginBlockStart: "1rem",
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "0.75rem",
+          }}
+        >
+          <div style={{ display: "grid", gap: "0.25rem" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", fontWeight: 600 }}>
+              <CalendarClock size={16} color="var(--accent)" aria-hidden="true" />
+              <span>Sincronització automàtica · Consell General (Actes, BCG i Diaris)</span>
+            </div>
+            <p style={{ margin: 0, fontSize: "0.83rem", color: "var(--ink-secondary)" }}>
+              {syncStatus ? (
+                <>
+                  {syncStatus.scheduler_enabled
+                    ? `Activa cada ${syncStatus.interval_hours} h`
+                    : "Planificació automàtica desactivada"}
+                  {` · ${syncStatus.indexed_sessions_count} documents indexats`}
+                  {syncStatus.last_run_at &&
+                    ` · Última revisió: ${new Date(syncStatus.last_run_at).toLocaleString("ca-AD")}`}
+                  {syncStatus.last_summary &&
+                    ` (${syncStatus.last_summary.processed_docs} nous, ${syncStatus.last_summary.chunks_indexed} fragments)`}
+                </>
+              ) : (
+                "Comprova i indexa incrementalment Actes del Ple, BCG i Diaris oficials des de consellgeneral.ad."
+              )}
+            </p>
+          </div>
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={handleSyncDiari}
+            disabled={syncingDiari || Boolean(syncStatus?.is_running)}
+          >
+            <RefreshCw size={14} aria-hidden="true" />
+            {syncStatus?.is_running || syncingDiari
+              ? "Sincronitzant..."
+              : "Sincronitzar ara"}
+          </button>
+        </div>
+
+        <div
+          className="card card-pad"
+          style={{
+            marginBlockStart: "0.75rem",
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: "0.75rem",
+          }}
+        >
+          <div style={{ display: "grid", gap: "0.25rem" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "0.45rem", fontWeight: 600 }}>
+              <CalendarClock size={16} color="var(--accent)" aria-hidden="true" />
+              <span>Sincronització automàtica · Estadística, Pressupostos i CASS</span>
+            </div>
+            <p style={{ margin: 0, fontSize: "0.83rem", color: "var(--ink-secondary)" }}>
+              {estSyncStatus ? (
+                <>
+                  {estSyncStatus.scheduler_enabled
+                    ? `Activa cada ${estSyncStatus.interval_hours} h`
+                    : "Planificació automàtica desactivada"}
+                  {` · ${estSyncStatus.indexed_docs_count} sèries/informes indexats`}
+                  {estSyncStatus.last_run_at &&
+                    ` · Última revisió: ${new Date(estSyncStatus.last_run_at).toLocaleString("ca-AD")}`}
+                  {estSyncStatus.last_summary &&
+                    ` (${estSyncStatus.last_summary.processed_docs} nous, ${estSyncStatus.last_summary.chunks_indexed} fragments)`}
+                </>
+              ) : (
+                "Indexa incrementalment publicacions, notes de premsa, API oficial d'estadistica.ad i informes PDF de la CASS."
+              )}
+            </p>
+          </div>
+          <button
+            type="button"
+            className="btn-secondary"
+            onClick={handleSyncEstadistica}
+            disabled={syncingEst || Boolean(estSyncStatus?.is_running)}
+          >
+            <RefreshCw size={14} aria-hidden="true" />
+            {estSyncStatus?.is_running || syncingEst
+              ? "Sincronitzant..."
+              : "Sincronitzar ara"}
+          </button>
         </div>
       </section>
 

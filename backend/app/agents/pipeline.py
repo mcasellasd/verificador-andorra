@@ -58,30 +58,28 @@ class FactCheckPipeline:
         forced_collections: list[CollectionKey] | None = None,
     ) -> list[EvidenceFragment]:
         collections = forced_collections or claim.target_collections or list(CollectionKey)
-        queries = claim.search_queries or [claim.statement]
+        primary_query = claim.search_queries[0] if claim.search_queries else claim.statement
 
-        # Combinem la cerca principal amb la primera consulta expandida i deduplicam
-        merged: dict[str, EvidenceFragment] = {}
-        for query in queries[:2]:
-            hits = self.store.search(query=query, collections=collections, top_k=top_k)
-            for hit in hits:
-                key = f"{hit.collection.value}:{hit.title}:{hit.exact_quote[:80]}"
-                if key not in merged or hit.relevance_score > merged[key].relevance_score:
-                    merged[key] = hit
+        # Una sola cerca + reranking per afirmació (molt més ràpid i evita timeouts en producció)
+        hits = self.store.search(query=primary_query, collections=collections, top_k=top_k)
 
-        # Si les col·leccions prioritàries retornen pocs resultats o baixa rellevància, ampliem a totes 4
-        ordered = sorted(merged.values(), key=lambda f: f.relevance_score, reverse=True)
-        if not forced_collections and (len(ordered) < 2 or ordered[0].relevance_score < 0.35):
-            fallback_hits = self.store.search(
-                query=claim.statement, collections=list(CollectionKey), top_k=top_k
-            )
-            for hit in fallback_hits:
-                key = f"{hit.collection.value}:{hit.title}:{hit.exact_quote[:80]}"
-                if key not in merged or hit.relevance_score > merged[key].relevance_score:
-                    merged[key] = hit
-            ordered = sorted(merged.values(), key=lambda f: f.relevance_score, reverse=True)
+        # Només fem fallback a totes les col·leccions si no hem recuperat res útil
+        if not forced_collections and len(collections) < len(CollectionKey) and (
+            len(hits) < 2 or hits[0].relevance_score < 0.30
+        ):
+            missing_collections = [c for c in CollectionKey if c not in collections]
+            if missing_collections:
+                extra_hits = self.store.search(
+                    query=claim.statement, collections=missing_collections, top_k=top_k
+                )
+                merged: dict[str, EvidenceFragment] = {}
+                for hit in [*hits, *extra_hits]:
+                    key = f"{hit.collection.value}:{hit.title}:{hit.exact_quote[:80]}"
+                    if key not in merged or hit.relevance_score > merged[key].relevance_score:
+                        merged[key] = hit
+                hits = sorted(merged.values(), key=lambda f: f.relevance_score, reverse=True)
 
-        selected = ordered[:top_k]
+        selected = hits[:top_k]
         for idx, frag in enumerate(selected, start=1):
             frag.evidence_id = f"EV-{idx}"
         return selected

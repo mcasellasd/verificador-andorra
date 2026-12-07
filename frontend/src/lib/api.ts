@@ -1,5 +1,8 @@
 import type {
   CollectionKey,
+  DiariSyncRunSummary,
+  DiariSyncStatusResponse,
+  EstadisticaSyncStatusResponse,
   EvidenceFragment,
   GlossaryTerm,
   HealthResponse,
@@ -8,6 +11,12 @@ import type {
   RssandNewsItem,
   RssandNewsResponse,
   VerificationReport,
+  XAccountConfig,
+  XAccountsStatusResponse,
+  XPostItem,
+  XPostsResponse,
+  XRadarScanSummary,
+  XVerifyResponse,
 } from "@/types/verification";
 
 const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/+$/, "");
@@ -125,4 +134,125 @@ export function ingestRssandOfficial(payload?: {
     method: "POST",
     body: JSON.stringify(payload || {}),
   });
+}
+
+export function fetchXAccounts(): Promise<XAccountsStatusResponse> {
+  return apiFetch<XAccountsStatusResponse>("/api/integrations/x/accounts");
+}
+
+export function upsertXAccount(payload: {
+  handle: string;
+  display_name?: string;
+  role?: string;
+  category?: XAccountConfig["category"];
+  party?: string;
+  enabled?: boolean;
+}): Promise<XAccountConfig> {
+  return apiFetch<XAccountConfig>("/api/integrations/x/accounts", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function fetchXPosts(params?: {
+  kind?: "controversial" | "all";
+  handle?: string;
+  q?: string;
+  limit?: number;
+  refresh?: boolean;
+}): Promise<XPostsResponse> {
+  const qs = new URLSearchParams();
+  if (params?.kind) qs.set("kind", params.kind);
+  if (params?.handle) qs.set("handle", params.handle);
+  if (params?.q) qs.set("q", params.q);
+  if (params?.limit) qs.set("limit", String(params.limit));
+  if (params?.refresh) qs.set("refresh", "true");
+  const query = qs.toString();
+  return apiFetch<XPostsResponse>(`/api/integrations/x/posts${query ? `?${query}` : ""}`);
+}
+
+export function inspectXPost(payload: {
+  url_or_text: string;
+  author_handle?: string;
+  author_name?: string;
+  thread_context?: string;
+}): Promise<XPostItem> {
+  return apiFetch<XPostItem>("/api/integrations/x/inspect", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function verifyXPost(payload: {
+  url_or_text: string;
+  author_handle?: string;
+  author_name?: string;
+  thread_context?: string;
+  collections?: CollectionKey[];
+  top_k?: number;
+  save_to_radar?: boolean;
+}): Promise<XVerifyResponse> {
+  return apiFetch<XVerifyResponse>("/api/integrations/x/verify", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export function scanXRadar(maxPerAccount = 8): Promise<XRadarScanSummary> {
+  return apiFetch<XRadarScanSummary>(
+    `/api/integrations/x/radar/scan?max_per_account=${encodeURIComponent(String(maxPerAccount))}`,
+    { method: "POST" }
+  );
+}
+
+export function fetchDiariSyncStatus(): Promise<DiariSyncStatusResponse> {
+  return apiFetch<DiariSyncStatusResponse>("/api/corpus/consell-general/sync/status");
+}
+
+export function triggerDiariSync(payload?: {
+  min_year?: number;
+  max_year?: number;
+  max_docs?: number;
+  include_portlet?: boolean;
+  include_archive?: boolean;
+  include_seu_actes?: boolean;
+  include_seu_bcg?: boolean;
+  enable_ocr?: boolean;
+  force?: boolean;
+  dry_run?: boolean;
+  background?: boolean;
+}): Promise<DiariSyncRunSummary | DiariSyncStatusResponse> {
+  return apiFetch<DiariSyncRunSummary | DiariSyncStatusResponse>(
+    "/api/corpus/consell-general/sync",
+    {
+      method: "POST",
+      body: JSON.stringify(payload || {}),
+    }
+  );
+}
+
+export function fetchEstadisticaSyncStatus(): Promise<EstadisticaSyncStatusResponse> {
+  return apiFetch<EstadisticaSyncStatusResponse>("/api/corpus/estadistica/sync/status");
+}
+
+export function triggerEstadisticaSync(payload?: {
+  min_year?: number;
+  max_year?: number;
+  max_docs?: number;
+  include_publicacions?: boolean;
+  include_pdfs?: boolean;
+  include_api?: boolean;
+  include_cass?: boolean;
+  include_seed_baseline?: boolean;
+  force?: boolean;
+  dry_run?: boolean;
+  background?: boolean;
+}): Promise<DiariSyncRunSummary | EstadisticaSyncStatusResponse> {
+  return apiFetch<DiariSyncRunSummary | EstadisticaSyncStatusResponse>(
+    "/api/corpus/estadistica/sync",
+    {
+      method: "POST",
+      body: JSON.stringify(payload || {}),
+    }
+  );
 }

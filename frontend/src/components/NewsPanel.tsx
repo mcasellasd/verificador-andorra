@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
+  AtSign,
   CheckCircle2,
   Database,
   ExternalLink,
@@ -15,27 +16,43 @@ import {
 } from "lucide-react";
 import {
   fetchRssandNews,
+  fetchXPosts,
   ingestRssandOfficial,
   verifyRssandNewsItem,
+  verifyXPost,
 } from "@/lib/api";
 import type {
   RssandIngestResponse,
   RssandNewsItem,
   RssandNewsResponse,
   VerificationReport,
+  XPostItem,
+  XPostsResponse,
 } from "@/types/verification";
 import { VerificationCard } from "./VerificationCard";
 
 interface NewsPanelProps {
+  xRefreshToken?: number;
   onCorpusUpdated?: () => void;
+  onOpenXTab?: () => void;
   onEditInVerifier?: (draft: { statement: string; speaker: string; context: string }) => void;
 }
 
-export function NewsPanel({ onCorpusUpdated, onEditInVerifier }: NewsPanelProps) {
-  const [kind, setKind] = useState<"controversial" | "press" | "official">("controversial");
+type UnifiedFeedEntry =
+  | { kind: "news"; key: string; score: number; date: string; item: RssandNewsItem }
+  | { kind: "x"; key: string; score: number; date: string; post: XPostItem };
+
+export function NewsPanel({
+  xRefreshToken = 0,
+  onCorpusUpdated,
+  onOpenXTab,
+  onEditInVerifier,
+}: NewsPanelProps) {
+  const [kind, setKind] = useState<"controversial" | "x" | "press" | "official">("controversial");
   const [searchQuery, setSearchQuery] = useState("");
   const [rssandUrlOverride, setRssandUrlOverride] = useState("");
   const [feed, setFeed] = useState<RssandNewsResponse | null>(null);
+  const [xFeed, setXFeed] = useState<XPostsResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -52,20 +69,36 @@ export function NewsPanel({ onCorpusUpdated, onEditInVerifier }: NewsPanelProps)
       setLoading(true);
       setError(null);
       try {
-        const data = await fetchRssandNews({
-          kind,
-          q: searchQuery.trim() || undefined,
-          limit: 30,
-          refresh: opts?.refresh,
-          rssand_url: rssandUrlOverride.trim() || undefined,
-        });
-        setFeed(data);
-      } catch (err) {
-        setError(
-          err instanceof Error
-            ? err.message
-            : "No s'ha pogut carregar el radar polític des de RSSAnd."
-        );
+        const rssandKind = kind === "x" ? "controversial" : kind;
+        const [newsResult, xResult] = await Promise.allSettled([
+          fetchRssandNews({
+            kind: rssandKind,
+            q: searchQuery.trim() || undefined,
+            limit: 30,
+            refresh: opts?.refresh,
+            rssand_url: rssandUrlOverride.trim() || undefined,
+          }),
+          fetchXPosts({
+            kind: "controversial",
+            q: searchQuery.trim() || undefined,
+            limit: 30,
+            refresh: opts?.refresh,
+          }),
+        ]);
+
+        if (newsResult.status === "fulfilled") {
+          setFeed(newsResult.value);
+        } else if (kind !== "x") {
+          setError(
+            newsResult.reason instanceof Error
+              ? newsResult.reason.message
+              : "No s'ha pogut carregar el radar polític des de RSSAnd."
+          );
+        }
+
+        if (xResult.status === "fulfilled") {
+          setXFeed(xResult.value);
+        }
       } finally {
         setLoading(false);
       }
@@ -75,7 +108,7 @@ export function NewsPanel({ onCorpusUpdated, onEditInVerifier }: NewsPanelProps)
 
   useEffect(() => {
     void loadFeed();
-  }, [loadFeed]);
+  }, [loadFeed, xRefreshToken]);
 
   const handleVerifyItem = async (item: RssandNewsItem) => {
     const key = item.link || item.title;
@@ -104,6 +137,48 @@ export function NewsPanel({ onCorpusUpdated, onEditInVerifier }: NewsPanelProps)
     } finally {
       setVerifyingKey(null);
     }
+  };
+
+  const handleVerifyXPost = async (post: XPostItem) => {
+    const key = `x:${post.post_id}`;
+    setVerifyingKey(key);
+    setVerifyErrorsByKey((prev) => {
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+    try {
+      const res = await verifyXPost({
+        url_or_text: post.text,
+        author_handle: post.author_handle || undefined,
+        author_name: post.author_name || undefined,
+        thread_context: post.thread_context || undefined,
+        save_to_radar: false,
+      });
+      setReportsByKey((prev) => ({ ...prev, [key]: res.report }));
+    } catch (err) {
+      setVerifyErrorsByKey((prev) => ({
+        ...prev,
+        [key]: err instanceof Error ? err.message : "Error auditant la piulada.",
+      }));
+    } finally {
+      setVerifyingKey(null);
+    }
+  };
+
+  const handleEditXPostInVerifier = (post: XPostItem) => {
+    if (!onEditInVerifier) return;
+    const speaker = post.author_handle
+      ? `${post.author_name} (@${post.author_handle})`
+      : post.author_name || "Compte d'X";
+    const context = [
+      "X / Piulada",
+      post.published_at ? post.published_at.slice(0, 10) : "",
+      post.url,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    onEditInVerifier({ statement: post.text, speaker, context });
   };
 
   const handleEditInVerifier = (item: RssandNewsItem) => {
@@ -147,6 +222,43 @@ export function NewsPanel({ onCorpusUpdated, onEditInVerifier }: NewsPanelProps)
       setIngesting(false);
     }
   };
+
+  const xItems = xFeed?.items || [];
+  const newsItems = feed?.items || [];
+  const combinedControversialCount =
+    (feed?.controversial_count || 0) + (xFeed?.controversial_count || 0);
+
+  const unifiedEntries: UnifiedFeedEntry[] = (() => {
+    if (kind === "x") {
+      return xItems.map((post) => ({
+        kind: "x" as const,
+        key: `x:${post.post_id}`,
+        score: post.controversy_score,
+        date: post.published_at || post.captured_at || "",
+        post,
+      }));
+    }
+    const newsEntries: UnifiedFeedEntry[] = newsItems.map((item) => ({
+      kind: "news" as const,
+      key: item.link || item.title,
+      score: item.controversy_score,
+      date: item.date || "",
+      item,
+    }));
+    if (kind !== "controversial") {
+      return newsEntries;
+    }
+    const xEntries: UnifiedFeedEntry[] = xItems.map((post) => ({
+      kind: "x" as const,
+      key: `x:${post.post_id}`,
+      score: post.controversy_score,
+      date: post.published_at || post.captured_at || "",
+      post,
+    }));
+    return [...xEntries, ...newsEntries].sort(
+      (a, b) => b.score - a.score || b.date.localeCompare(a.date)
+    );
+  })();
 
   return (
     <div>
@@ -213,7 +325,16 @@ export function NewsPanel({ onCorpusUpdated, onEditInVerifier }: NewsPanelProps)
               onClick={() => setKind("controversial")}
             >
               <Flame size={13} aria-hidden="true" />
-              Declaracions controvertides {feed ? `(${feed.controversial_count})` : ""}
+              Declaracions controvertides {feed || xFeed ? `(${combinedControversialCount})` : ""}
+            </button>
+            <button
+              type="button"
+              className={`chip-btn ${kind === "x" ? "chip-btn--active" : ""}`}
+              aria-pressed={kind === "x"}
+              onClick={() => setKind("x")}
+            >
+              <AtSign size={13} aria-hidden="true" />
+              X / Piulades {xFeed ? `(${xFeed.controversial_count})` : ""}
             </button>
             <button
               type="button"
@@ -231,6 +352,16 @@ export function NewsPanel({ onCorpusUpdated, onEditInVerifier }: NewsPanelProps)
             >
               Fonts oficials {feed ? `(${feed.official_count})` : ""}
             </button>
+            {onOpenXTab && (
+              <button
+                type="button"
+                className="chip-btn"
+                onClick={onOpenXTab}
+                title="Enganxa la URL o text d'una piulada d'X per auditar-la"
+              >
+                + Validar piulada d&apos;X
+              </button>
+            )}
           </div>
 
           <form
@@ -283,17 +414,149 @@ export function NewsPanel({ onCorpusUpdated, onEditInVerifier }: NewsPanelProps)
         </div>
       )}
 
-      {feed && (
+      {(feed || xFeed) && (
         <div className="rssand-news-list">
-          {feed.items.length === 0 ? (
+          {unifiedEntries.length === 0 ? (
             <div className="card card-pad" style={{ color: "var(--ink-muted)" }}>
-              No s&apos;han detectat declaracions polítiques controvertides amb els filtres actuals.
-              Pots provar «Tota la premsa» o enganxar directament una declaració a la pestanya
-              «Verificar declaració».
+              {kind === "x" ? (
+                <>
+                  Encara no hi ha piulades d&apos;X controvertides al radar. Obre la pestanya{" "}
+                  <strong>«X / Piulades»</strong> per enganxar una URL de piulada o escanejar els
+                  comptes monitoritzats.
+                </>
+              ) : (
+                <>
+                  No s&apos;han detectat declaracions polítiques controvertides amb els filtres
+                  actuals. Pots provar «Tota la premsa» o enganxar directament una declaració a la
+                  pestanya «Comprovar declaració».
+                </>
+              )}
             </div>
           ) : (
-            feed.items.map((item) => {
-              const key = item.link || item.title;
+            unifiedEntries.map((entry) => {
+              if (entry.kind === "x") {
+                const post = entry.post;
+                const key = entry.key;
+                const isVerifying = verifyingKey === key;
+                const report = reportsByKey[key];
+                const verifyErr = verifyErrorsByKey[key];
+                const dateLabel = post.published_at ? post.published_at.slice(0, 10) : "";
+
+                return (
+                  <article key={key} className="card card-pad rssand-card">
+                    <div className="rssand-card-meta">
+                      <div className="chip-row">
+                        <span className="x-badge">
+                          <AtSign size={12} aria-hidden="true" />
+                          X / Piulada
+                        </span>
+                        {post.is_political_claim && (
+                          <span
+                            className="rssand-controversy-pill"
+                            title="Índex de controvèrsia política i auditabilitat"
+                          >
+                            <Flame size={12} aria-hidden="true" />
+                            Declaració política · {post.controversy_score}/100
+                          </span>
+                        )}
+                        <span className="rssand-actor-chip">
+                          <Users size={11} aria-hidden="true" />
+                          {post.author_name}
+                          {post.author_handle ? ` (@${post.author_handle})` : ""}
+                        </span>
+                      </div>
+                      {dateLabel && (
+                        <time className="rssand-date" dateTime={post.published_at}>
+                          {dateLabel}
+                        </time>
+                      )}
+                    </div>
+
+                    <blockquote className="x-post-body" cite={post.url || undefined}>
+                      {post.text}
+                    </blockquote>
+
+                    {post.quoted_text && (
+                      <div className="x-quote-card">
+                        <span className="eyebrow">
+                          Piulada citada {post.quoted_author ? `· ${post.quoted_author}` : ""}
+                        </span>
+                        <p>{post.quoted_text}</p>
+                      </div>
+                    )}
+
+                    {post.detected_signals.length > 0 && (
+                      <div className="rssand-signal-row">
+                        {post.detected_signals.map((sig) => (
+                          <span key={sig} className="rssand-tag">
+                            {sig}
+                          </span>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="rssand-card-actions">
+                      <button
+                        type="button"
+                        className="btn-primary"
+                        disabled={isVerifying}
+                        onClick={() => void handleVerifyXPost(post)}
+                      >
+                        {isVerifying ? (
+                          <>
+                            <Loader2 size={15} className="spin" aria-hidden="true" />
+                            Auditant piulada...
+                          </>
+                        ) : (
+                          <>
+                            <ShieldCheck size={15} aria-hidden="true" />
+                            {report ? "Tornar a auditar" : "Auditar piulada"}
+                          </>
+                        )}
+                      </button>
+
+                      {onEditInVerifier && (
+                        <button
+                          type="button"
+                          className="btn-secondary"
+                          onClick={() => handleEditXPostInVerifier(post)}
+                        >
+                          <PencilLine size={14} aria-hidden="true" />
+                          Editar al Verificador
+                        </button>
+                      )}
+
+                      {post.url && (
+                        <a
+                          href={post.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="btn-secondary"
+                        >
+                          Veure a X <ExternalLink size={13} aria-hidden="true" />
+                        </a>
+                      )}
+                    </div>
+
+                    {verifyErr && (
+                      <div role="alert" className="error-banner">
+                        {verifyErr}
+                      </div>
+                    )}
+
+                    {report && (
+                      <div className="rssand-inline-report">
+                        {report.results.map((res) => (
+                          <VerificationCard key={res.claim.claim_id} result={res} />
+                        ))}
+                      </div>
+                    )}
+                  </article>
+                );
+              }
+
+              const item = entry.item;
+              const key = entry.key;
               const isVerifying = verifyingKey === key;
               const report = reportsByKey[key];
               const verifyErr = verifyErrorsByKey[key];

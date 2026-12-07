@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  AtSign,
   BookOpen,
   CheckSquare,
   Database,
@@ -12,7 +13,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 import type { HealthResponse } from "@/types/verification";
 
-export type ActiveTab = "news" | "statement" | "session" | "methodology" | "corpus";
+export type ActiveTab = "news" | "x" | "statement" | "session" | "methodology" | "corpus";
 
 interface HeaderProps {
   activeTab: ActiveTab;
@@ -23,6 +24,7 @@ interface HeaderProps {
 
 const NAV_ITEMS: { id: ActiveTab; label: string; Icon: LucideIcon }[] = [
   { id: "news", label: "Verificacions", Icon: Flame },
+  { id: "x", label: "X / Piulades", Icon: AtSign },
   { id: "statement", label: "Comprovar declaració", Icon: CheckSquare },
   { id: "session", label: "Consell General", Icon: Landmark },
   { id: "methodology", label: "Metodologia i fonts", Icon: BookOpen },

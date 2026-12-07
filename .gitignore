@@ -20,4 +20,6 @@ frontend/AGENTS.md
 .env
 data/qdrant_local/
 data/qdrant_storage/
+data/*_sync_state.json
+data/x_radar_state.json
 .DS_Store
